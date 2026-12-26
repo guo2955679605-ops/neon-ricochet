@@ -2,10 +2,13 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1ea7ff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>蔚蓝弹射学园 | Blue Ricochet: Schale Bounce!</title>
   <meta name="description" content="蔚蓝档案风二次元可爱弹射肉鸽：4位光环少女立绘与EX必杀Cut-in、会做颜艺的Q弹布丁史莱姆、4大联合奥义与总力战萌王Boss！" />
-  <link rel="stylesheet" href="css/style.css?v=bgm2" />
+  <link rel="stylesheet" href="css/style.css?v=mob1" />
 </head>
 <body>
   <div class="sky-backdrop" aria-hidden="true"></div>
@@ -103,10 +106,15 @@
 
       <!-- Mobile Compact Sub-HUD -->
       <div class="mobile-strip">
-        <span>波次 <strong id="mob-wave" class="sky">1/30</strong></span>
-        <span>分数 <strong id="mob-score" class="amber">0</strong></span>
-        <span>弹数 <strong id="mob-balls" class="mint">6</strong></span>
-        <button id="btn-mob-build" class="mob-build-btn">构筑/奥义</button>
+        <div class="mob-stats">
+          <span>W<strong id="mob-wave" class="sky">1/30</strong></span>
+          <span>分 <strong id="mob-score" class="amber">0</strong></span>
+          <span>弹 <strong id="mob-balls" class="mint">6</strong></span>
+        </div>
+        <div class="mob-actions">
+          <button id="btn-mob-bgm-next" class="mob-chip-btn" title="切换 BGM 曲目">♪ 切歌</button>
+          <button id="btn-mob-build" class="mob-build-btn">构筑/奥义</button>
+        </div>
       </div>
 
       <!-- Main Canvas Container -->
@@ -324,12 +332,12 @@
   </div>
 
   <!-- Classic script loading for zero-build file:// & GitHub Pages compatibility -->
-  <script defer src="js/config.js?v=bgm2"></script>
-  <script defer src="js/audio.js?v=bgm2"></script>
-  <script defer src="js/entities.js?v=bgm2"></script>
-  <script defer src="js/physics.js?v=bgm2"></script>
-  <script defer src="js/roguelike.js?v=bgm2"></script>
-  <script defer src="js/renderer.js?v=bgm2"></script>
-  <script defer src="js/main.js?v=bgm2"></script>
+  <script defer src="js/config.js?v=mob1"></script>
+  <script defer src="js/audio.js?v=mob1"></script>
+  <script defer src="js/entities.js?v=mob1"></script>
+  <script defer src="js/physics.js?v=mob1"></script>
+  <script defer src="js/roguelike.js?v=mob1"></script>
+  <script defer src="js/renderer.js?v=mob1"></script>
+  <script defer src="js/main.js?v=mob1"></script>
 </body>
 </html>

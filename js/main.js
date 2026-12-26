@@ -131,6 +131,7 @@
         mobWave: $('mob-wave'),
         mobScore: $('mob-score'),
         mobBalls: $('mob-balls'),
+        btnMobBgmNext: $('btn-mob-bgm-next'),
         btnMobBuild: $('btn-mob-build'),
 
         comboBanner: $('combo-banner'),
@@ -326,7 +327,7 @@
         this.syncBgmUi(NR.Audio.getTrackInfo());
       });
 
-      this.dom.btnBgmNext.addEventListener('click', () => {
+      const cycleBgmAction = () => {
         NR.Audio.init();
         if (this.save.bgmMuted) {
           this.save.bgmMuted = NR.Audio.toggleBgmMute();
@@ -336,7 +337,11 @@
         const info = NR.Audio.cycleTrackManual();
         this.syncBgmUi(info);
         this.showToast(`🎵 切换曲目：${info.title} (${info.bpm} BPM)`);
-      });
+      };
+      this.dom.btnBgmNext.addEventListener('click', cycleBgmAction);
+      if (this.dom.btnMobBgmNext) {
+        this.dom.btnMobBgmNext.addEventListener('click', cycleBgmAction);
+      }
 
       this.dom.btnMute.addEventListener('click', () => {
         NR.Audio.init();
@@ -387,7 +392,7 @@
         };
       };
 
-      const updateAimFromPoint = (pt) => {
+      const updateAimFromPoint = (pt, smooth = false) => {
         const s = this.state;
         const dx = pt.x - s.launchX;
         const dy = pt.y - NR.BOARD.LAUNCH_Y;
@@ -400,20 +405,27 @@
         const minRad = -Math.PI + 0.21;
         const maxRad = -0.21;
         angle = Math.max(minRad, Math.min(maxRad, angle));
-        s.aim.angle = angle;
+        if (smooth && Number.isFinite(s.aim.angle)) {
+          s.aim.angle = s.aim.angle + (angle - s.aim.angle) * 0.72;
+        } else {
+          s.aim.angle = angle;
+        }
       };
+
+      // Prevent long-press context menu & touch scrolling while aiming on phones
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
       canvas.addEventListener('pointerdown', (e) => {
         NR.Audio.init();
         if (this.state.phase !== 'aiming') return;
         e.preventDefault();
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
         const pt = getCoords(e);
         this.state.aim.pointerDown = true;
         this.state.aim.active = true;
         this.state.aim.downX = pt.x;
         this.state.aim.downY = pt.y;
-        updateAimFromPoint(pt);
+        updateAimFromPoint(pt, false);
       });
 
       canvas.addEventListener('pointermove', (e) => {
@@ -421,20 +433,29 @@
         const pt = getCoords(e);
         if (e.pointerType === 'mouse' || this.state.aim.pointerDown) {
           this.state.aim.active = true;
-          updateAimFromPoint(pt);
+          // Slight smoothing on touch prevents thumb jitter near the launcher
+          updateAimFromPoint(pt, e.pointerType === 'touch');
         }
       });
 
       canvas.addEventListener('pointerup', (e) => {
         if (this.state.phase !== 'aiming' || !this.state.aim.pointerDown) return;
-        const pt = getCoords(e);
-        updateAimFromPoint(pt);
+        // On touchscreens, keep the stable pre-lift angle to avoid thumb-lift aim twitch!
+        if (e.pointerType !== 'touch') {
+          const pt = getCoords(e);
+          updateAimFromPoint(pt, false);
+        }
         this.state.aim.pointerDown = false;
         if (!this.state.aim.canceled) {
           this.fireVolley(this.state.aim.angle);
         } else {
           this.state.aim.canceled = false;
         }
+      });
+
+      canvas.addEventListener('pointercancel', () => {
+        this.state.aim.pointerDown = false;
+        this.state.aim.canceled = false;
       });
 
       canvas.addEventListener('pointerleave', () => {

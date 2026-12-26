@@ -44,8 +44,18 @@ html, body {
   color: var(--navy);
   font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   overflow-x: hidden;
+  overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   user-select: none;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 /* Bright sunlit academy backdrop + subtle Blue Archive dot pattern */
@@ -682,21 +692,47 @@ kbd {
   display: none;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   background: var(--card-bg);
   border: 2px solid var(--card-border);
   border-radius: var(--radius-md);
-  padding: 5px 10px;
-  font-size: 12px;
+  padding: 4px 8px;
+  font-size: 11.5px;
   color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.mob-stats {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.mob-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mob-chip-btn {
+  padding: 3px 8px;
+  border-radius: 99px;
+  border: 1.5px solid #9dd7ff;
+  background: #e8f6ff;
+  color: var(--sky-deep);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .mob-build-btn {
-  padding: 3px 10px;
+  padding: 3px 9px;
   border-radius: 99px;
   border: 1.5px solid #ffb81c;
   background: #fff5cc;
   color: #a65c00;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -1676,28 +1712,272 @@ kbd {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(18, 150, 245, 0.3); border-radius: 99px; }
 
-/* Responsive Tablet & Mobile */
+/* Responsive Tablet & Mobile — Full 100dvh Zero-Scroll Arcade Fit! */
 @media (max-width: 1040px) {
-  .app-shell {
-    grid-template-columns: minmax(300px, 464px);
-    padding: 8px 10px 18px;
+  html, body {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
   }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: stretch;
+    height: 100dvh;
+    min-height: 0;
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 0;
+  }
+
   .side-panel {
     display: none;
   }
+
+  .cabinet-wrap {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    max-width: 480px;
+    gap: 6px;
+  }
+
+  .top-hud {
+    flex-shrink: 0;
+    padding: 6px 8px;
+    gap: 7px;
+    border-radius: 13px;
+  }
+
   .mobile-strip {
     display: flex;
   }
+
+  /* Mathematically guaranteed 448:640 aspect ratio containment with zero distortion or scroll! */
+  .canvas-stage {
+    flex: 0 1 auto;
+    width: min(100%, calc((100dvh - 168px) * 0.7));
+    height: auto;
+    aspect-ratio: 448 / 640;
+    margin: auto;
+    border-radius: 14px;
+  }
+
+  .bottom-controls {
+    flex-shrink: 0;
+    gap: 6px;
+  }
 }
 
-@media (max-width: 440px) {
-  .launcher-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 520px) {
+  .top-hud {
+    padding: 5px 7px;
+    gap: 6px;
   }
-  .logo-main {
-    font-size: 24px;
+
+  .bar-meta {
+    font-size: 10px;
+    margin-bottom: 3px;
   }
+
+  .progress-track {
+    height: 7px;
+  }
+
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
   .bottom-controls {
-    grid-template-columns: 1fr 58px 58px;
+    grid-template-columns: 1fr 56px 56px;
+  }
+
+  .ult-btn, .ctrl-btn {
+    height: 48px;
+    border-radius: 11px;
+  }
+
+  .ult-avatar {
+    width: 34px;
+    height: 34px;
+  }
+
+  .ult-name {
+    font-size: 12px;
+  }
+
+  .ult-status {
+    font-size: 10px;
+  }
+
+  .ult-icon {
+    font-size: 17px;
+  }
+
+  /* Compact Start Menu that fits 100% cleanly on mobile screens without scrolling! */
+  .overlay-screen {
+    padding: 9px;
+  }
+
+  .overlay-inner {
+    gap: 7px;
+  }
+
+  .logo-chip {
+    padding: 2px 9px;
+    margin-bottom: 3px;
+  }
+
+  .logo-chip span {
+    font-size: 9px;
+  }
+
+  .logo-main {
+    font-size: 22px;
+  }
+
+  .logo-sub {
+    font-size: 10px;
+  }
+
+  .record-item {
+    padding: 4px;
+  }
+
+  .record-item strong {
+    font-size: 13.5px;
+  }
+
+  .section-caption {
+    font-size: 10.5px;
+  }
+
+  /* Keep 2x2 student portrait grid on phones! */
+  .launcher-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .launcher-card {
+    padding: 6px;
+    gap: 3px;
+    border-radius: 11px;
+  }
+
+  .lc-top {
+    gap: 6px;
+  }
+
+  .lc-portrait {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+  }
+
+  .lc-school {
+    font-size: 8.5px;
+  }
+
+  .lc-name {
+    font-size: 12px;
+  }
+
+  .lc-balls {
+    font-size: 9px;
+    padding: 1.5px 5px;
+  }
+
+  .lc-ult {
+    font-size: 9px;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .primary-btn {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .secondary-btn {
+    padding: 7px 10px;
+    font-size: 11.5px;
+  }
+
+  /* Compact Upgrade & EX Cut-In scaling for small screens */
+  .upg-card {
+    padding: 9px 10px;
+    gap: 9px;
+  }
+
+  .upg-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 20px;
+  }
+
+  .upg-name {
+    font-size: 13px;
+  }
+
+  .upg-desc {
+    font-size: 11px;
+  }
+
+  .ex-cutin-strip {
+    height: 118px;
+    padding: 0 22px;
+    gap: 10px;
+  }
+
+  .ex-cutin-portrait {
+    width: 92px;
+    height: 92px;
+    border-radius: 14px;
+  }
+
+  .ex-cutin-name {
+    font-size: 16px;
+  }
+
+  .ex-cutin-line {
+    font-size: 10.5px;
+  }
+
+  .stage-bubble {
+    bottom: 44px;
+    max-width: 86%;
+    padding: 4px 9px 4px 4px;
+  }
+
+  .stage-bubble img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .stage-bubble span {
+    font-size: 10.5px;
+  }
+
+  .combo-num {
+    font-size: 26px;
+  }
+
+  .boss-banner-name {
+    font-size: 18px;
+  }
+
+  .boss-banner-desc {
+    font-size: 11px;
   }
 }
