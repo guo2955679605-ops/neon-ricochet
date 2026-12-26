@@ -755,8 +755,8 @@ kbd {
   position: absolute;
   inset: 0;
   z-index: 20;
-  background: rgba(5, 8, 20, 0.9);
-  backdrop-filter: blur(8px);
+  background: rgba(5, 8, 20, 0.96);
+  backdrop-filter: blur(10px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
