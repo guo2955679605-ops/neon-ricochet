@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>霓虹弹射：超载 | Neon Ricochet: Overdrive</title>
+  <meta name="description" content="赛博霓虹弹射破砖肉鸽游戏：无重力连射钻缝、6种特效球、4大双球融合超武、巨型机制Boss与无尽冲榜。" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Left Sidebar (Desktop) / Compact Stats -->
+    <aside class="side-panel left-panel">
+      <div class="brand-header">
+        <div class="brand-badge">OVERDRIVE</div>
+        <h1 class="brand-title">霓虹弹射</h1>
+        <p class="brand-sub">NEON RICOCHET</p>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>当前发射器</span>
+          <span id="hud-launcher-tag" class="tag-cyan">脉冲光学炮</span>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-label">波次 WAVE</span>
+            <span id="hud-wave" class="stat-val cyan">1 / 30</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">分数 SCORE</span>
+            <span id="hud-score" class="stat-val gold">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">最高连击</span>
+            <span id="hud-max-combo" class="stat-val magenta">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">弹夹总量</span>
+            <span id="hud-ball-total" class="stat-val lime">6</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>弹夹编队</span>
+          <span class="hint-text">按队列依次连射</span>
+        </div>
+        <div id="hud-ball-queue" class="ball-queue-list"></div>
+      </div>
+
+      <div class="panel-card recipes-card">
+        <div class="panel-title">
+          <span>超武融合配方</span>
+          <span class="tag-gold">双球觉醒</span>
+        </div>
+        <div id="hud-recipes" class="recipe-list"></div>
+      </div>
+    </aside>
+
+    <!-- Center Game Cabinet -->
+    <main class="cabinet-wrap">
+      <!-- Top Bar above Canvas -->
+      <header class="top-hud">
+        <div class="bar-group hp-group">
+          <div class="bar-meta">
+            <span class="bar-icon">♥ 护盾生命</span>
+            <span id="hud-hp-text" class="bar-num">100 / 100</span>
+          </div>
+          <div class="progress-track hp-track">
+            <div id="hud-hp-fill" class="progress-fill hp-fill" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div class="bar-group xp-group">
+          <div class="bar-meta">
+            <span id="hud-lvl-text" class="bar-icon">★ LV.1</span>
+            <span id="hud-xp-text" class="bar-num">0 / 100</span>
+          </div>
+          <div class="progress-track xp-track">
+            <div id="hud-xp-fill" class="progress-fill xp-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-codex-hud" class="icon-btn" title="图鉴与战绩">📖</button>
+          <button id="btn-mute" class="icon-btn" title="音效开关 (M)">🔊</button>
+          <button id="btn-menu" class="icon-btn" title="返回菜单">☰</button>
+        </div>
+      </header>
+
+      <!-- Mobile Compact Sub-HUD -->
+      <div class="mobile-strip">
+        <span>波次 <strong id="mob-wave" class="cyan">1/30</strong></span>
+        <span>分数 <strong id="mob-score" class="gold">0</strong></span>
+        <span>弹夹 <strong id="mob-balls" class="lime">6</strong></span>
+        <button id="btn-mob-build" class="mob-build-btn">构筑/配方</button>
+      </div>
+
+      <!-- Main Canvas Container -->
+      <div class="canvas-stage" id="canvas-stage">
+        <canvas id="game-canvas" width="448" height="640"></canvas>
+
+        <!-- Live Combo Overlay -->
+        <div id="combo-banner" class="combo-banner hidden">
+          <span id="combo-count" class="combo-num">0</span>
+          <span class="combo-label">COMBO</span>
+        </div>
+
+        <!-- Boss Incoming Banner -->
+        <div id="boss-banner" class="boss-banner hidden">
+          <div class="boss-warn-line">⚠ WARNING · BOSS INCOMING ⚠</div>
+          <div id="boss-banner-name" class="boss-banner-name">重装棱镜守卫</div>
+          <div id="boss-banner-desc" class="boss-banner-desc">底部棱镜护盾减伤，绕顶缝反弹破核！</div>
+        </div>
+
+        <!-- Toast Notification -->
+        <div id="toast-box" class="toast-box hidden"></div>
+
+        <!-- Start Menu Overlay -->
+        <section id="overlay-start" class="overlay-screen">
+          <div class="overlay-inner start-inner">
+            <div class="logo-block">
+              <div class="logo-chip">CYBER ROGUELIKE PINBALL</div>
+              <h2 class="logo-main">霓虹弹射：超载</h2>
+              <p class="logo-sub">NEON RICOCHET · 钻缝连弹 · 超武觉醒</p>
+            </div>
+
+            <div class="record-strip">
+              <div class="record-item">
+                <span class="rec-lbl">历史最高波次</span>
+                <strong id="rec-best-wave" class="cyan">0</strong>
+              </div>
+              <div class="record-item">
+                <span class="rec-lbl">历史最高分</span>
+                <strong id="rec-high-score" class="gold">0</strong>
+              </div>
+              <div class="record-item">
+                <span class="rec-lbl">最高连击</span>
+                <strong id="rec-max-combo" class="magenta">0</strong>
+              </div>
+            </div>
+
+            <div class="section-caption">选择核心发射器（直接解锁 · 各带专属主动大招）</div>
+            <div id="launcher-grid" class="launcher-grid"></div>
+
+            <div class="start-cta-row">
+              <button id="btn-resume-game" class="primary-btn gold-btn hidden">
+                <span>▶ 继续当前对局</span>
+              </button>
+              <button id="btn-start-game" class="primary-btn pulse-glow">
+                <span>⚡ 启动核心 · 开始新局</span>
+              </button>
+              <button id="btn-open-codex" class="secondary-btn">📖 超武图鉴 & 战绩</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level-Up / Boss Chest 3-Choice Overlay -->
+        <section id="overlay-upgrade" class="overlay-screen hidden">
+          <div class="overlay-inner upgrade-inner">
+            <div id="upgrade-badge" class="upgrade-badge">LEVEL UP · 肉鸽强化</div>
+            <h2 id="upgrade-title" class="upgrade-title">选择一项核心升级</h2>
+            <p id="upgrade-subtitle" class="upgrade-subtitle">凑齐配方双球即可解锁金色觉醒超武</p>
+            <div id="upgrade-cards" class="upgrade-cards"></div>
+          </div>
+        </section>
+
+        <!-- Victory (Wave 30 Cleared) Overlay -->
+        <section id="overlay-victory" class="overlay-screen hidden">
+          <div class="overlay-inner result-inner">
+            <div class="victory-crown">🏆 SECTOR CLEARED · 30波通关</div>
+            <h2 class="result-title gold-glow">主脑已摧毁！</h2>
+            <p class="result-sub">你的超载弹幕撕裂了霓虹主脑 Core-X，是否继续进入【无尽狂暴冲榜】？</p>
+            <div id="victory-stats" class="result-stats"></div>
+            <div class="result-actions">
+              <button id="btn-enter-endless" class="primary-btn gold-btn">🔥 进入无尽狂暴模式</button>
+              <button id="btn-victory-menu" class="secondary-btn">返回主菜单</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Game Over Overlay -->
+        <section id="overlay-gameover" class="overlay-screen hidden">
+          <div class="overlay-inner result-inner">
+            <div class="gameover-tag">SYSTEM BREACHED</div>
+            <h2 class="result-title magenta-glow">防线失守</h2>
+            <p id="gameover-reason" class="result-sub">护盾生命归零，但数据已写入超载档案。</p>
+            <div id="gameover-stats" class="result-stats"></div>
+            <div class="result-actions">
+              <button id="btn-restart-quick" class="primary-btn">⚡ 再来一局</button>
+              <button id="btn-gameover-menu" class="secondary-btn">更换发射器</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Codex & History Overlay -->
+        <section id="overlay-codex" class="overlay-screen hidden">
+          <div class="overlay-inner codex-inner">
+            <div class="codex-header">
+              <h2>📖 超载图鉴与战绩</h2>
+              <button id="btn-close-codex" class="icon-btn">✕</button>
+            </div>
+            <div class="codex-tabs">
+              <button class="tab-btn active" data-tab="build">当前构筑</button>
+              <button class="tab-btn" data-tab="balls">球种超武</button>
+              <button class="tab-btn" data-tab="relics">全局遗物</button>
+              <button class="tab-btn" data-tab="history">高分榜</button>
+            </div>
+            <div id="codex-body" class="codex-body"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom Control Bar (Ultimate, Speed, Recall) -->
+      <footer class="bottom-controls">
+        <button id="btn-ultimate" class="ult-btn" disabled>
+          <div class="ult-fill" id="ult-fill" style="width: 0%"></div>
+          <div class="ult-content">
+            <span class="ult-icon" id="ult-icon">⚡</span>
+            <div class="ult-text-wrap">
+              <span class="ult-name" id="ult-name">天基轨道光束</span>
+              <span class="ult-status" id="ult-status">连击充能 0% (空格释放)</span>
+            </div>
+          </div>
+        </button>
+
+        <button id="btn-speed" class="ctrl-btn" title="切换弹射倍速 (F)">
+          <span class="ctrl-key">倍速</span>
+          <strong id="hud-speed">1x</strong>
+        </button>
+
+        <button id="btn-recall" class="ctrl-btn recall-btn" disabled title="召回当前所有弹珠 (R)">
+          <span class="ctrl-key">召回</span>
+          <strong>⬇</strong>
+        </button>
+      </footer>
+    </main>
+
+    <!-- Right Sidebar (Desktop): Relics + Controls Guide -->
+    <aside class="side-panel right-panel">
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>已激活遗物</span>
+          <span id="hud-relic-count" class="tag-violet">0</span>
+        </div>
+        <div id="hud-relic-list" class="relic-list">
+          <div class="empty-hint">升级或击败 Boss 获得全局遗物被动</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>棋盘生态速查</span>
+          <span class="hint-text">战术提示</span>
+        </div>
+        <ul class="legend-list">
+          <li><span class="dot dot-cyan"></span><strong>顶部走廊</strong>：第 0 行留空，射进顶缝疯狂连弹！</li>
+          <li><span class="dot dot-gold"></span><strong>45° 斜角砖</strong>：利用斜面折转死角钻缝</li>
+          <li><span class="dot dot-violet"></span><strong>虫洞传送门</strong>：吸入下方弹珠，从天花板重新喷出</li>
+          <li><span class="dot dot-orange"></span><strong>等离子炸药桶</strong>：打爆引爆周围大片砖块</li>
+          <li><span class="dot dot-blue"></span><strong>正面盾砖</strong>：底面减伤 80%，绕顶/侧面破盾暴击</li>
+          <li><span class="dot dot-lime"></span><strong>分裂 / 再生砖</strong>：优先点杀再生图腾防回血</li>
+        </ul>
+      </div>
+
+      <div class="panel-card controls-card">
+        <div class="panel-title"><span>快捷操作</span></div>
+        <div class="key-tips">
+          <div><kbd>鼠标</kbd> 瞄准并点击发射（支持拖拽微调）</div>
+          <div><kbd>Space</kbd> 充能满时释放主动大招</div>
+          <div><kbd>F</kbd> 切换 1x / 2x / 4x 倍速</div>
+          <div><kbd>R</kbd> 飞行中一键召回全部弹珠</div>
+          <div><kbd>M</kbd> 音效静音切换</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Scripts loaded in classic order for zero-build file:// & GitHub Pages compatibility -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/entities.js"></script>
+  <script defer src="js/physics.js"></script>
+  <script defer src="js/roguelike.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
