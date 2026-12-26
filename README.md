@@ -1,5 +1,7 @@
 # 霓虹弹射：超载 (Neon Ricochet: Overdrive)
 
+> 🎮 **在线直接开玩（GitHub Pages）**：https://guo2955679605-ops.github.io/neon-ricochet/
+
 一款结合 **《BBTAN / 砰砰法师》无重力钻缝连弹爽感** 与 **《吸血鬼幸存者》双球融合超武肉鸽构筑** 的赛博霓虹网页小游戏。纯原生 HTML5 Canvas + Web Audio 实时合成音效，零构建依赖，桌面鼠标与手机竖屏触控双端自适应。
 
 ## 核心玩法亮点
