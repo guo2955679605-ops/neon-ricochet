@@ -95,6 +95,7 @@
 
         <div class="top-actions">
           <button id="btn-codex-hud" class="icon-btn" title="学园图鉴与当前构筑">📖</button>
+          <button id="btn-bgm" class="icon-btn active-bgm" title="背景音乐 BGM 开关 (B)">🎵</button>
           <button id="btn-mute" class="icon-btn" title="音乐盒音效开关 (M)">🔊</button>
           <button id="btn-menu" class="icon-btn" title="切换学生 / 菜单">☰</button>
         </div>
@@ -268,8 +269,22 @@
       </footer>
     </main>
 
-    <!-- Right Sidebar (Desktop): Tactical Relics + Cute Slime Guide -->
+    <!-- Right Sidebar (Desktop): BGM Player + Tactical Relics + Cute Slime Guide -->
     <aside class="side-panel right-panel">
+      <div class="panel-card bgm-player-card">
+        <div class="bgm-row">
+          <div class="eq-bars" id="bgm-eq" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="bgm-meta">
+            <span class="bgm-label">SCHALE BGM · 同调电音</span>
+            <strong id="bgm-track-title" class="bgm-title">晴空夏莱办公室</strong>
+          </div>
+          <span id="bgm-track-bpm" class="bgm-bpm">118 BPM</span>
+          <button id="btn-bgm-next" class="icon-btn sm-btn" title="手动试听切换三首原声 BGM">⏭</button>
+        </div>
+      </div>
+
       <div class="panel-card">
         <div class="panel-title">
           <span>装备饰品 & 徽章</span>
@@ -302,7 +317,7 @@
           <div><kbd>Space</kbd> 满能量触发学生 EX 必杀特写！</div>
           <div><kbd>F</kbd> 切换 1x / 2x / 4x 作战倍速</div>
           <div><kbd>R</kbd> 飞行中一键召回全部弹珠</div>
-          <div><kbd>M</kbd> 开关八音盒音效静音</div>
+          <div><kbd>B / M</kbd> 独立开关背景音乐 / 音效</div>
         </div>
       </div>
     </aside>

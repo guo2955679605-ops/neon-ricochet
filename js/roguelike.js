@@ -12,6 +12,7 @@
       bestWave: 0,
       maxCombo: 0,
       muted: false,
+      bgmMuted: false,
       discoveredBalls: { normal: true },
       discoveredSupers: {},
       discoveredRelics: {},

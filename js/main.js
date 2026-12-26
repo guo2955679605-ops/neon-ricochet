@@ -10,6 +10,8 @@
       this.renderer = new NR.Renderer(this.canvas);
       this.save = NR.Roguelike.loadSave();
       NR.Audio.setMuted(this.save.muted);
+      NR.Audio.setBgmMuted(this.save.bgmMuted);
+      NR.Audio.onTrackChange = (info) => this.syncBgmUi(info);
 
       this.selectedLauncherId = 'pulse';
       this.codexTab = 'balls';
@@ -25,6 +27,7 @@
       this.renderLauncherSelector();
       this.syncStartRecords();
       this.syncMuteButton();
+      this.syncBgmUi(NR.Audio.getTrackInfo());
       this.syncStudentVisuals();
 
       this.lastTimestamp = performance.now();
@@ -170,6 +173,11 @@
         btnOpenCodex: $('btn-open-codex'),
         btnCloseCodex: $('btn-close-codex'),
         btnCodexHud: $('btn-codex-hud'),
+        btnBgm: $('btn-bgm'),
+        btnBgmNext: $('btn-bgm-next'),
+        bgmEq: $('bgm-eq'),
+        bgmTrackTitle: $('bgm-track-title'),
+        bgmTrackBpm: $('bgm-track-bpm'),
         btnMute: $('btn-mute'),
         btnMenu: $('btn-menu'),
         btnUltimate: $('btn-ultimate'),
@@ -233,11 +241,19 @@
     bindEvents() {
       window.addEventListener('resize', () => this.renderer.resize());
 
+      // Unlock Web Audio & start ambient BGM smoothly on first user interaction anywhere
+      const unlockAudio = () => NR.Audio.init();
+      window.addEventListener('pointerdown', unlockAudio, { passive: true });
+      window.addEventListener('keydown', unlockAudio, { passive: true });
+
       this.dom.btnResume.addEventListener('click', () => {
         if (this.pausedPhase) {
           this.state.phase = this.pausedPhase;
           this.pausedPhase = null;
           this.dom.overlayStart.classList.add('hidden');
+          const hasBoss = this.state.bricks.some((b) => !b.dead && b.kind === 'boss');
+          NR.Audio.clearManualOverride();
+          NR.Audio.setBgmScene(hasBoss ? 'boss' : 'battle');
           this.syncHud();
         }
       });
@@ -302,6 +318,26 @@
         });
       });
 
+      this.dom.btnBgm.addEventListener('click', () => {
+        NR.Audio.init();
+        this.save.bgmMuted = NR.Audio.toggleBgmMute();
+        NR.Roguelike.persistSave(this.save);
+        this.syncMuteButton();
+        this.syncBgmUi(NR.Audio.getTrackInfo());
+      });
+
+      this.dom.btnBgmNext.addEventListener('click', () => {
+        NR.Audio.init();
+        if (this.save.bgmMuted) {
+          this.save.bgmMuted = NR.Audio.toggleBgmMute();
+          NR.Roguelike.persistSave(this.save);
+          this.syncMuteButton();
+        }
+        const info = NR.Audio.cycleTrackManual();
+        this.syncBgmUi(info);
+        this.showToast(`🎵 切换曲目：${info.title} (${info.bpm} BPM)`);
+      });
+
       this.dom.btnMute.addEventListener('click', () => {
         NR.Audio.init();
         this.save.muted = NR.Audio.toggleMute();
@@ -318,7 +354,13 @@
       this.dom.btnRecall.addEventListener('click', () => this.recallBalls());
 
       window.addEventListener('keydown', (e) => {
-        if (e.code === 'KeyM') {
+        if (e.code === 'KeyB') {
+          NR.Audio.init();
+          this.save.bgmMuted = NR.Audio.toggleBgmMute();
+          NR.Roguelike.persistSave(this.save);
+          this.syncMuteButton();
+          this.syncBgmUi(NR.Audio.getTrackInfo());
+        } else if (e.code === 'KeyM') {
           NR.Audio.init();
           this.save.muted = NR.Audio.toggleMute();
           NR.Roguelike.persistSave(this.save);
@@ -443,10 +485,27 @@
 
     syncMuteButton() {
       this.dom.btnMute.textContent = this.save.muted ? '🔇' : '🔊';
+      this.dom.btnMute.classList.toggle('muted-btn', !!this.save.muted);
+      if (this.dom.btnBgm) {
+        this.dom.btnBgm.classList.toggle('active-bgm', !this.save.bgmMuted);
+        this.dom.btnBgm.classList.toggle('muted-btn', !!this.save.bgmMuted);
+      }
+      if (this.dom.bgmEq) {
+        this.dom.bgmEq.classList.toggle('paused', !!this.save.bgmMuted);
+      }
+    }
+
+    syncBgmUi(info) {
+      if (!info) return;
+      if (this.dom.bgmTrackTitle) this.dom.bgmTrackTitle.textContent = info.title;
+      if (this.dom.bgmTrackBpm) this.dom.bgmTrackBpm.textContent = `${info.bpm} BPM`;
+      if (this.dom.bgmEq) this.dom.bgmEq.classList.toggle('paused', !!this.save.bgmMuted);
     }
 
     showStartMenu(allowResume = false) {
       this.state.phase = 'menu';
+      NR.Audio.clearManualOverride();
+      NR.Audio.setBgmScene('menu');
       this.dom.overlayUpgrade.classList.add('hidden');
       this.dom.overlayVictory.classList.add('hidden');
       this.dom.overlayGameover.classList.add('hidden');
@@ -495,6 +554,8 @@
       s.phase = 'aiming';
       s.aim.active = true;
       s.aim.angle = -Math.PI * 0.42;
+      NR.Audio.clearManualOverride();
+      NR.Audio.setBgmScene('battle');
       this.syncStudentVisuals();
       this.syncHud();
       this.sayStudentQuote('start');
@@ -1066,6 +1127,11 @@
         s.fx.spawnRing(brick.cx, brick.cy, 240, '#ffbe2e', 0.6, 8);
         s.pendingUpgrades.push({ isBossChest: true });
         this.showToast(`🏆 击败 ${brick.bossMeta ? brick.bossMeta.name : 'BOSS'}！获得金色补给箱！`);
+        // Return smoothly to upbeat battle track once Total Assault Boss falls
+        if (!s.bricks.some((o) => !o.dead && o.kind === 'boss')) {
+          NR.Audio.clearManualOverride();
+          NR.Audio.setBgmScene('battle');
+        }
         if (s.wave === NR.BOARD.MAX_WAVE_CAMPAIGN && !s.endless) {
           s.justClearedCampaign = true;
         }
@@ -1513,6 +1579,8 @@
 
     showBossBanner(meta) {
       NR.Audio.playBossWarn();
+      NR.Audio.clearManualOverride();
+      NR.Audio.setBgmScene('boss');
       this.dom.bossBannerName.textContent = meta.name;
       this.dom.bossBannerDesc.textContent = meta.subtitle;
       this.dom.bossBanner.classList.remove('hidden');
