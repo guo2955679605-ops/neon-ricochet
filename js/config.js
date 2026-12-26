@@ -22,6 +22,33 @@
     MAX_WAVE_CAMPAIGN: 30
   };
 
+  NR.DIFFICULTIES = {
+    hard: {
+      id: 'hard',
+      label: 'HARD · 战术挑战',
+      badge: 'HARD',
+      hpMult: 1.0,
+      playerHp: 80,
+      breachNormal: 20,
+      breachElite: 28,
+      breachBoss: 45,
+      scoreMult: 1.0,
+      desc: '密集阵型 + 强力精英 + 多回合总力战 Boss'
+    },
+    insane: {
+      id: 'insane',
+      label: 'INSANE · 总力战极限',
+      badge: '🔥INSANE',
+      hpMult: 1.45,
+      playerHp: 60,
+      breachNormal: 26,
+      breachElite: 34,
+      breachBoss: 55,
+      scoreMult: 1.5,
+      desc: '60 HP 极限容错 · 敌血 ×1.45 · 总分 ×1.5'
+    }
+  };
+
   /* ------------------------------------------------------------------------
      4 BLUE ARCHIVE STYLE HALO STUDENTS (All unlocked out-of-the-box!)
      ------------------------------------------------------------------------ */
@@ -40,7 +67,7 @@
       ultIcon: '✨',
       ultDesc: '召唤 3 道贯穿全场的彩虹星穹激光，无视饼干护盾精准清场',
       ultLine: '「老师，请看好了——战术光束，全弹齐射！」',
-      ultChargeNeeded: 55,
+      ultChargeNeeded: 78,
       quotes: {
         start: '老师早安~ 今天也要一起守护学园哦！',
         combo30: '哇！老师找的角度太精准啦✨！',
@@ -63,7 +90,7 @@
       ultIcon: '⚡',
       ultDesc: '挥动光之剑劈下多轮高频连锁落雷，横扫全场软萌怪',
       ultLine: '「邦邦咔邦！光之剑充能完毕，老师接招吧⚡！」',
-      ultChargeNeeded: 55,
+      ultChargeNeeded: 78,
       quotes: {
         start: '邦邦咔邦！勇者爱丽丝申请出战！',
         combo30: '连击数狂飙！好像打出了隐藏成就！',
@@ -86,7 +113,7 @@
       ultIcon: '🌸',
       ultDesc: '空中弹珠原地复制翻倍！（瞄准时直接齐射 14 颗樱花幻影球）',
       ultLine: '「老师加油~ 一个不够，就变成一百个陪你打🌸！」',
-      ultChargeNeeded: 60,
+      ultChargeNeeded: 84,
       quotes: {
         start: '老师~ 今天的下午茶弹珠作战开始咯！',
         combo30: '樱花飘满天空啦，好梦幻呀~',
@@ -109,7 +136,7 @@
       ultIcon: '🍓',
       ultDesc: '引爆全屏草莓星云冲击波，并冻结本回合敌方下压 1 次',
       ultLine: '「哼、才不是为了老师才放大招的……统统吸进去吧🍓！」',
-      ultChargeNeeded: 60,
+      ultChargeNeeded: 84,
       quotes: {
         start: '哼，既然老师拜托了，本小姐就勉强出战吧！',
         combo30: '切、这种程度对本小姐来说轻轻松松！',

@@ -14,6 +14,7 @@
       NR.Audio.onTrackChange = (info) => this.syncBgmUi(info);
 
       this.selectedLauncherId = 'pulse';
+      this.selectedDifficulty = 'hard';
       this.codexTab = 'balls';
       this.pausedPhase = null;
       this.toastTimer = null;
@@ -39,18 +40,19 @@
       this.state = {
         phase: 'menu',
         launcherId: this.selectedLauncherId,
+        difficulty: this.selectedDifficulty,
         wave: 1,
         endless: false,
         score: 0,
-        hp: 100,
-        maxHp: 100,
+        hp: 80,
+        maxHp: 80,
         level: 1,
         xp: 0,
-        xpNext: 75,
+        xpNext: 95,
         pendingUpgrades: [],
         returnToAimingAfterUpgrade: false,
 
-        baseDamage: 12,
+        baseDamage: 10,
         damageMultBonus: 1.0,
         launchX: B.WIDTH / 2,
         nextLaunchX: B.WIDTH / 2,
@@ -310,6 +312,14 @@
         this.dom.overlayCodex.classList.add('hidden');
       });
 
+      document.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.diff-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.selectedDifficulty = btn.dataset.diff || 'hard';
+        });
+      });
+
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -544,9 +554,13 @@
       this.initEmptyState();
       const s = this.state;
       const lc = NR.LAUNCHERS.find((l) => l.id === launcherId) || NR.LAUNCHERS[0];
+      const diff = NR.DIFFICULTIES[this.selectedDifficulty] || NR.DIFFICULTIES.hard;
       s.launcherId = lc.id;
+      s.difficulty = diff.id;
+      s.hp = diff.playerHp;
+      s.maxHp = diff.playerHp;
       s.ultMax = lc.ultChargeNeeded;
-      s.ultEnergy = Math.round(lc.ultChargeNeeded * 0.3);
+      s.ultEnergy = Math.round(lc.ultChargeNeeded * 0.15);
 
       for (const [bId, cnt] of Object.entries(lc.starterBalls)) {
         s.inventory.balls[bId] = { count: cnt, level: 1 };
@@ -880,10 +894,10 @@
 
       let finalDmg = dmg;
       if (isFrontShielded) {
-        finalDmg *= 0.2;
+        finalDmg *= 0.15;
         s.fx.spawnText(hit.hitX, hit.hitY - 6, '饼干盾!', '#0d85e8', 11);
       } else if (brick.kind === 'shield' && hit.face !== 'bottom') {
-        finalDmg *= 1.35;
+        finalDmg *= 1.3;
       }
 
       NR.Audio.playHit(s.combo, isCrit, isFrontShielded);
@@ -1095,7 +1109,8 @@
         );
       }
 
-      s.score += dmg;
+      const diffScoreMult = (NR.DIFFICULTIES[s.difficulty] && NR.DIFFICULTIES[s.difficulty].scoreMult) || 1.0;
+      s.score += Math.round(dmg * diffScoreMult);
 
       if (brick.hp <= 0) {
         this.killBrick(brick, executed);
@@ -1115,21 +1130,22 @@
       s.fx.spawnParticles(brick.cx, brick.cy, isBoss ? '#ffbe2e' : '#ff66a8', isBoss ? 36 : 12, isBoss ? 290 : 190);
       s.fx.spawnParticles(brick.cx, brick.cy, '#1ea7ff', isBoss ? 20 : 6, 170);
 
-      s.score += Math.round(brick.maxHp * (isBoss ? 5 : 1.5));
+      const diffScoreMult = (NR.DIFFICULTIES[s.difficulty] && NR.DIFFICULTIES[s.difficulty].scoreMult) || 1.0;
+      s.score += Math.round(brick.maxHp * (isBoss ? 5 : 1.5) * diffScoreMult);
       this.gainXp(brick.xpValue + (executed ? 2 : 0));
 
       if ((isElite || isBoss) && s.inventory.relics.nano_vamp) {
-        this.healPlayer(14);
+        this.healPlayer(12);
       }
 
       if (brick.kind === 'barrel') {
-        const boomDmg = Math.max(this.getEffectiveBaseDamage() * 6.5, brick.maxHp * 2.2);
-        this.triggerExplosion(brick.cx, brick.cy, 128, boomDmg, '#ff5692', true);
+        const boomDmg = Math.max(this.getEffectiveBaseDamage() * 5.8, brick.maxHp * 1.9);
+        this.triggerExplosion(brick.cx, brick.cy, 124, boomDmg, '#ff5692', true);
       }
 
       if (brick.kind === 'splitter') {
         const B = NR.BOARD;
-        const miniHp = Math.max(8, Math.round(brick.maxHp * 0.34));
+        const miniHp = Math.max(12, Math.round(brick.maxHp * 0.46));
         for (const dc of [-1, 1]) {
           const nc = brick.col + dc;
           if (nc < 0 || nc >= B.COLS) continue;
@@ -1165,7 +1181,7 @@
       while (s.xp >= s.xpNext) {
         s.xp -= s.xpNext;
         s.level++;
-        s.xpNext = Math.round(75 + (s.level - 1) * 42 + Math.pow(s.level - 1, 1.35) * 14);
+        s.xpNext = Math.round(95 + (s.level - 1) * 56 + Math.pow(s.level - 1, 1.45) * 18);
         s.pendingUpgrades.push({ isBossChest: false });
       }
     }
@@ -1318,9 +1334,11 @@
       const s = this.state;
       const B = NR.BOARD;
 
+      const diff = NR.DIFFICULTIES[s.difficulty] || NR.DIFFICULTIES.hard;
+
       for (const h of s.bricks) {
         if (h.dead || h.kind !== 'healer') continue;
-        const healAmt = Math.max(8, Math.round(h.maxHp * 0.22));
+        const healAmt = Math.max(12, Math.round(h.maxHp * 0.28));
         for (const o of s.bricks) {
           if (o.dead || o.id === h.id || o.kind === 'boss') continue;
           if (Math.abs(o.col - h.col) <= 1 && Math.abs(o.row - h.row) <= 1) {
@@ -1346,12 +1364,12 @@
 
           if (b.row + b.hCells > B.ROWS) {
             if (b.kind === 'boss') {
-              breachDamage += 35;
+              breachDamage += diff.breachBoss;
               b.row = Math.max(2, b.row - 2);
               b.syncTargetPosition();
               s.fx.spawnRing(b.cx, B.DANGER_Y, 150, '#ff4585', 0.45, 6);
             } else {
-              breachDamage += b.kind === 'normal' || b.kind === 'triangle' ? 14 : 20;
+              breachDamage += b.kind === 'normal' || b.kind === 'triangle' ? diff.breachNormal : diff.breachElite;
               b.dead = true;
               s.fx.spawnParticles(b.cx, B.DANGER_Y, '#ff5692', 14, 210);
               s.fx.spawnRing(b.cx, B.DANGER_Y, 64, '#ff5692', 0.3, 4);
@@ -1393,6 +1411,9 @@
       }
 
       s.wave++;
+      // Scale EX Ultimate charge requirement gently with wave so late-game requires real huge combos!
+      const lc = this.getActiveStudent();
+      s.ultMax = lc.ultChargeNeeded + Math.floor((s.wave - 1) * 3.5);
       if (s.inventory.relics.ball_factory && s.wave % 3 === 0) {
         s.inventory.balls.normal.count += 1;
         this.showToast('🎁 扭蛋补给机：自动补充 +1 颗星光魔导弹！');
@@ -1423,9 +1444,10 @@
       const now = new Date();
       const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
+      const diffBadge = s.difficulty === 'insane' ? ' 🔥INSANE' : '';
       this.save.history.unshift({
         date: dateStr,
-        launcher: lc.name,
+        launcher: lc.name + diffBadge,
         wave: s.wave,
         score: s.score,
         maxCombo: s.maxCombo,
@@ -1813,11 +1835,11 @@
             s.fx.spawnText(pickup.x, pickup.y, '+1 魔弹', '#1296f5', 13);
             s.fx.spawnParticles(pickup.x, pickup.y, '#1ea7ff', 10, 150);
           } else if (pickup.kind === 'heal') {
-            this.healPlayer(20);
+            this.healPlayer(15);
             s.fx.spawnParticles(pickup.x, pickup.y, '#12b886', 12, 150);
           } else if (pickup.kind === 'energy') {
-            this.gainUltEnergy(s.ultMax * 0.4);
-            s.fx.spawnText(pickup.x, pickup.y, '+40% EX', '#f59e0b', 13);
+            this.gainUltEnergy(s.ultMax * 0.32);
+            s.fx.spawnText(pickup.x, pickup.y, '+32% EX', '#f59e0b', 13);
             s.fx.spawnParticles(pickup.x, pickup.y, '#ffbe2e', 12, 150);
           }
           this.syncHud();

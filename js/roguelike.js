@@ -208,16 +208,19 @@
   }
 
   /* ------------------------------------------------------------------------
-     WAVE & BOSS SPAWNER (Spawns into Row 1; Row 0 stays open Ceiling Corridor!)
+     WAVE & BOSS SPAWNER (Tighter tactical formations; Row 0 stays open!)
      ------------------------------------------------------------------------ */
-  function calcWaveBaseHp(wave) {
+  function calcWaveBaseHp(wave, diffId = 'hard') {
+    const diff = (NR.DIFFICULTIES && NR.DIFFICULTIES[diffId]) || { hpMult: 1.0 };
+    let hp;
     if (wave <= 30) {
-      // Smoothly scales from ~26 at wave 1 up to ~740 at wave 29
-      return Math.round(22 + wave * 12 + Math.pow(wave, 1.82) * 1.15);
+      // Challenging tactical curve: W1 ~60, W5 ~235, W10 ~680, W20 ~2450, W30 ~5650
+      hp = 38 + wave * 20 + Math.pow(wave, 2.18) * 2.9;
+    } else {
+      const w30 = 38 + 30 * 20 + Math.pow(30, 2.18) * 2.9;
+      hp = w30 * Math.pow(1.16, wave - 30);
     }
-    // Endless overdrive escalation
-    const w30 = calcWaveBaseHp(30);
-    return Math.round(w30 * Math.pow(1.135, wave - 30));
+    return Math.round(hp * diff.hpMult);
   }
 
   function getOccupiedColsAtRow(state, targetRow) {
@@ -242,9 +245,10 @@
   function spawnBossWave(state, wave) {
     const bossKey = wave % 30 === 0 ? 30 : wave % 30 === 20 ? 20 : 10;
     const meta = NR.BOSSES[bossKey];
-    const baseHp = calcWaveBaseHp(wave);
-    const endlessMult = wave > 30 ? Math.pow(1.15, wave - 30) : 1;
-    const bossHpMult = bossKey === 10 ? 11.5 : bossKey === 20 ? 15.5 : 21.0;
+    const baseHp = calcWaveBaseHp(wave, state.difficulty);
+    const endlessMult = wave > 30 ? Math.pow(1.16, wave - 30) : 1;
+    // Epic multi-turn Total Assault Boss HP pools!
+    const bossHpMult = bossKey === 10 ? 15.0 : bossKey === 20 ? 19.5 : 26.0;
     const bossHp = Math.round(baseHp * bossHpMult * endlessMult);
 
     const startCol = Math.floor((NR.BOARD.COLS - meta.wCells) / 2);
@@ -257,11 +261,11 @@
       hp: bossHp,
       bossMeta: meta,
       spawnAbove: true,
-      xpValue: 160
+      xpValue: 180
     });
     state.bricks.push(boss);
 
-    // Flank with 1 barrel + 1 pickup so boss wave starts tactically fun!
+    // Flank Boss with real escorts (Shielded guard on one side, Barrel/Pickup on the other)
     const leftCol = Math.max(0, startCol - 1);
     const rightCol = Math.min(NR.BOARD.COLS - 1, startCol + meta.wCells);
     if (leftCol < startCol) {
@@ -269,17 +273,24 @@
         new NR.Brick({
           col: leftCol,
           row: 1,
-          kind: 'barrel',
-          hp: Math.round(baseHp * 0.65),
+          kind: bossKey === 20 ? 'barrel' : 'shield',
+          hp: Math.round(baseHp * (bossKey === 20 ? 0.85 : 1.25)),
           spawnAbove: true
         })
       );
     }
     if (rightCol >= startCol + meta.wCells) {
-      state.pickups.push(new NR.Pickup(rightCol, 1, 'add_ball'));
+      state.bricks.push(
+        new NR.Brick({
+          col: rightCol,
+          row: 1,
+          kind: bossKey === 30 ? 'healer' : 'normal',
+          hp: Math.round(baseHp * 1.15),
+          spawnAbove: true
+        })
+      );
     }
 
-    // Core-X also deploys an immediate ceiling wormhole!
     if (meta.ability === 'core_overdrive') {
       ensurePortalOnBoard(state, 4);
     }
@@ -315,52 +326,60 @@
     if (freeCols.length === 0) return;
     shuffle(freeCols);
 
-    const baseHp = calcWaveBaseHp(wave);
-    // Guarantee +1 ball pickup in 1 free slot
-    const pickupCol = freeCols.pop();
-    state.pickups.push(new NR.Pickup(pickupCol, 1, 'add_ball'));
+    const baseHp = calcWaveBaseHp(wave, state.difficulty);
+    // +1 Ball pickup: guaranteed early (W1-6), 75% chance W7+ so ammo growth feels earned
+    if (freeCols.length >= 2 && (wave <= 6 || Math.random() < 0.78)) {
+      const pickupCol = freeCols.pop();
+      state.pickups.push(new NR.Pickup(pickupCol, 1, 'add_ball'));
+    }
 
-    // Optional bonus pickup (Heal if wounded, or Energy bolt every 3 waves)
-    if (freeCols.length >= 3) {
-      if (state.hp < state.maxHp * 0.72 && Math.random() < 0.48) {
+    // Scarcer bonus pickups (Heal only when genuinely hurt, Energy occasionally)
+    if (freeCols.length >= 4) {
+      if (state.hp < state.maxHp * 0.58 && Math.random() < 0.28) {
         state.pickups.push(new NR.Pickup(freeCols.pop(), 1, 'heal'));
-      } else if (wave % 3 === 0 && Math.random() < 0.65) {
+      } else if (wave % 4 === 0 && Math.random() < 0.5) {
         state.pickups.push(new NR.Pickup(freeCols.pop(), 1, 'energy'));
       }
     }
 
-    // Decide how many bricks to place in row 1 (keep at least 1 gap for ceiling-sneak shots!)
-    const maxBricks = Math.min(freeCols.length, Math.max(2, Math.min(5, freeCols.length - 1)));
-    const count = Math.max(2, Math.min(maxBricks, 2 + Math.floor(Math.random() * 3) + (wave >= 8 ? 1 : 0)));
+    // Denser tactical rows: 4 to 6 bricks per row (leaving 1-2 tight skill gaps for ceiling shots!)
+    const maxBricks = Math.min(freeCols.length, Math.max(3, B.COLS - 1));
+    const minBricks = wave <= 2 ? 4 : wave <= 7 ? 4 : 5;
+    const count = Math.min(
+      maxBricks,
+      minBricks + (Math.random() < (wave >= 12 ? 0.65 : 0.45) ? 1 : 0)
+    );
     const chosenCols = freeCols.slice(0, Math.min(count, freeCols.length));
 
     const triDirs = ['tl', 'tr', 'bl', 'br'];
     let specialSpawnedThisRow = 0;
+    const maxSpecials = wave >= 10 ? 3 : 2;
 
     for (const col of chosenCols) {
       const roll = Math.random();
       let kind = 'normal';
-      let hp = Math.round(baseHp * (0.85 + Math.random() * 0.35));
+      let hp = Math.round(baseHp * (0.92 + Math.random() * 0.42));
       let orientation = triDirs[Math.floor(Math.random() * 4)];
 
-      if (wave >= 2 && roll < 0.19) {
+      if (wave >= 2 && roll < 0.16) {
         kind = 'triangle';
-        hp = Math.round(baseHp * 0.9);
-      } else if (wave >= 3 && roll < 0.28 && specialSpawnedThisRow < 2) {
-        kind = 'barrel';
-        hp = Math.round(baseHp * 0.62);
-        specialSpawnedThisRow++;
-      } else if (wave >= 4 && roll < 0.38 && specialSpawnedThisRow < 2) {
+        hp = Math.round(baseHp * 1.0);
+      } else if (wave >= 2 && roll < 0.30 && specialSpawnedThisRow < maxSpecials) {
         kind = 'shield';
+        hp = Math.round(baseHp * 1.35);
+        specialSpawnedThisRow++;
+      } else if (wave >= 3 && roll < 0.41 && specialSpawnedThisRow < maxSpecials) {
+        kind = 'splitter';
         hp = Math.round(baseHp * 1.15);
         specialSpawnedThisRow++;
-      } else if (wave >= 5 && roll < 0.47 && specialSpawnedThisRow < 2) {
-        kind = 'splitter';
-        hp = Math.round(baseHp * 0.95);
-        specialSpawnedThisRow++;
-      } else if (wave >= 6 && roll < 0.54 && specialSpawnedThisRow < 2) {
+      } else if (wave >= 4 && roll < 0.52 && specialSpawnedThisRow < maxSpecials) {
         kind = 'healer';
-        hp = Math.round(baseHp * 1.05);
+        hp = Math.round(baseHp * 1.25);
+        specialSpawnedThisRow++;
+      } else if (wave >= 3 && roll < 0.58 && specialSpawnedThisRow < maxSpecials) {
+        // Barrels are rarer high-value tactical opportunities!
+        kind = 'barrel';
+        hp = Math.round(baseHp * 0.8);
         specialSpawnedThisRow++;
       }
 
@@ -376,15 +395,14 @@
       );
     }
 
-    // Wormhole Portal every 4 waves starting wave 4
-    if (wave >= 4 && wave % 4 === 0) {
+    if (wave >= 5 && wave % 5 === 0) {
       ensurePortalOnBoard(state, 3);
     }
   }
 
   function runBossEndTurnAbility(state, boss) {
     if (!boss || boss.dead || !boss.bossMeta) return;
-    const baseHp = calcWaveBaseHp(state.wave);
+    const baseHp = calcWaveBaseHp(state.wave, state.difficulty);
     const ability = boss.bossMeta.ability;
     const spawnRow = Math.min(NR.BOARD.ROWS - 2, boss.row + boss.hCells);
     const occ = getOccupiedColsAtRow(state, spawnRow);
@@ -396,33 +414,49 @@
     shuffle(free);
 
     if (ability === 'summon_hive') {
-      // Summon 1 guard brick and 1 explosive barrel beside Boss (risk/reward!)
+      // Summons 2 tough pudding escorts + 1 explosive puffer-bomb!
       const c1 = free.pop();
       state.bricks.push(
-        new NR.Brick({ col: c1, row: spawnRow, kind: 'barrel', hp: Math.round(baseHp * 0.55) })
+        new NR.Brick({ col: c1, row: spawnRow, kind: 'barrel', hp: Math.round(baseHp * 0.75) })
       );
-      if (free.length > 0) {
-        const c2 = free.pop();
+      for (let i = 0; i < 2 && free.length > 0; i++) {
         state.bricks.push(
-          new NR.Brick({ col: c2, row: spawnRow, kind: 'normal', hp: Math.round(baseHp * 0.75) })
+          new NR.Brick({
+            col: free.pop(),
+            row: spawnRow,
+            kind: i === 0 ? 'splitter' : 'normal',
+            hp: Math.round(baseHp * 1.05)
+          })
         );
       }
-      state.fx.spawnText(boss.cx, boss.y + boss.h + 12, '母体产卵 · 打爆炸药桶反噬!', '#39ff7a', 12);
-    } else if (ability === 'shield_pulse' && state.wave % 2 === 0) {
-      const c1 = free.pop();
-      state.bricks.push(
-        new NR.Brick({ col: c1, row: spawnRow, kind: 'shield', hp: Math.round(baseHp * 0.9) })
-      );
+      state.fx.spawnText(boss.cx, boss.y + boss.h + 12, '女皇召唤布丁护卫队！', '#ff5294', 12);
+    } else if (ability === 'shield_pulse') {
+      // Peroro summons 1-2 Cookie-Shield Knights every single turn!
+      const num = state.difficulty === 'insane' ? 2 : 1;
+      for (let i = 0; i < num && free.length > 0; i++) {
+        state.bricks.push(
+          new NR.Brick({ col: free.pop(), row: spawnRow, kind: 'shield', hp: Math.round(baseHp * 1.2) })
+        );
+      }
+      state.fx.spawnText(boss.cx, boss.y + boss.h + 12, '佩洛洛展开饼干护盾阵！', '#1296f5', 12);
     } else if (ability === 'core_overdrive') {
-      const c1 = free.pop();
-      state.bricks.push(
-        new NR.Brick({
-          col: c1,
-          row: spawnRow,
-          kind: Math.random() < 0.5 ? 'healer' : 'barrel',
-          hp: Math.round(baseHp * 0.85)
-        })
-      );
+      // Core-X heals 6% if any Nurse Healer is alive on board, and deploys Healer + Shield guard!
+      const hasNurse = state.bricks.some((o) => !o.dead && o.kind === 'healer');
+      if (hasNurse) {
+        const healBoss = Math.round(boss.maxHp * 0.06);
+        boss.hp = Math.min(boss.maxHp, boss.hp + healBoss);
+        state.fx.spawnText(boss.cx, boss.y + 12, `天使回血 +${NR.formatHp(healBoss)}`, '#12b886', 13);
+      }
+      if (free.length > 0) {
+        state.bricks.push(
+          new NR.Brick({ col: free.pop(), row: spawnRow, kind: 'healer', hp: Math.round(baseHp * 1.15) })
+        );
+      }
+      if (free.length > 0) {
+        state.bricks.push(
+          new NR.Brick({ col: free.pop(), row: spawnRow, kind: 'shield', hp: Math.round(baseHp * 1.25) })
+        );
+      }
       if (state.portals.length === 0) ensurePortalOnBoard(state, 3);
     }
   }
