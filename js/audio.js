@@ -1,14 +1,15 @@
 /* ==========================================================================
-   NEON RICOCHET: OVERDRIVE — Procedural Web Audio Synthesizer
-   Zero external audio files; pentatonic ascending combo notes + compressed SFX
+   BLUE RICOCHET: SCHALE BOUNCE! — Music-Box Celesta & Cute Jelly SFX Engine
+   Bright sparkling bells, bubbly jelly pops, magical girl EX fanfares
    ========================================================================== */
 (function () {
   const NR = (window.NR = window.NR || {});
 
-  // C5 -> C7 Cyberpunk Pentatonic Scale
+  // Bright cheerful Major Pentatonic Music-Box Scale (C5 -> E7)
   const PENTATONIC = [
     523.25, 587.33, 659.25, 783.99, 880.0,
-    1046.5, 1174.66, 1318.51, 1567.98, 1760.0, 2093.0
+    1046.5, 1174.66, 1318.51, 1567.98, 1760.0,
+    2093.0, 2349.32, 2637.02
   ];
 
   class SoundEngine {
@@ -40,21 +41,20 @@
       try {
         this.ctx = new AudioCtx();
         const compressor = this.ctx.createDynamicsCompressor();
-        compressor.threshold.value = -16;
+        compressor.threshold.value = -14;
         compressor.knee.value = 18;
-        compressor.ratio.value = 8;
+        compressor.ratio.value = 6;
         compressor.attack.value = 0.003;
         compressor.release.value = 0.14;
 
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : 0.42;
+        this.master.gain.value = this.muted ? 0 : 0.4;
 
         compressor.connect(this.master);
         this.master.connect(this.ctx.destination);
         this.compressor = compressor;
 
-        // Pre-build 0.5s white noise buffer for explosions & crackles
-        const len = Math.floor(this.ctx.sampleRate * 0.5);
+        const len = Math.floor(this.ctx.sampleRate * 0.4);
         this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) {
@@ -68,7 +68,7 @@
     setMuted(m) {
       this.muted = !!m;
       if (this.master && this.ctx) {
-        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.02);
+        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.4, this.ctx.currentTime, 0.02);
       }
     }
 
@@ -85,89 +85,113 @@
       return true;
     }
 
+    // Soft marimba bubble tap on wall bounce
     playWall() {
-      if (!this._canPlay('wall', 35)) return;
+      if (!this._canPlay('wall', 36)) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(210, t);
-      osc.frequency.exponentialRampToValueAtTime(115, t + 0.045);
-      gain.gain.setValueAtTime(0.08, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      osc.frequency.setValueAtTime(420, t);
+      osc.frequency.exponentialRampToValueAtTime(520, t + 0.04);
+      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       osc.connect(gain);
       gain.connect(this.compressor);
       osc.start(t);
-      osc.stop(t + 0.05);
+      osc.stop(t + 0.055);
     }
 
+    // Sparkling music-box celesta + cute boing on slime hit!
     playHit(combo, isCrit, isShielded) {
-      if (!this._canPlay('hit', 26)) return;
+      if (!this._canPlay('hit', 28)) return;
       const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
 
       if (isShielded) {
-        // Metallic clink
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(1320, t);
-        osc.frequency.exponentialRampToValueAtTime(640, t + 0.06);
-        gain.gain.setValueAtTime(0.11, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
-      } else {
-        const idx = Math.min(PENTATONIC.length - 1, Math.floor(combo / 3));
-        const baseFreq = PENTATONIC[idx] * (isCrit ? 1.25 : 1.0);
-        osc.type = isCrit ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(baseFreq, t);
-        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.06, t + 0.07);
-        gain.gain.setValueAtTime(isCrit ? 0.2 : 0.14, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+        // Playful crisp biscuit-shield "tock"
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(920, t);
+        osc.frequency.exponentialRampToValueAtTime(540, t + 0.055);
+        g.gain.setValueAtTime(0.13, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.065);
+        return;
       }
 
-      osc.connect(gain);
-      gain.connect(this.compressor);
-      osc.start(t);
-      osc.stop(t + 0.09);
-    }
+      const idx = Math.min(PENTATONIC.length - 1, Math.floor(combo / 3));
+      const freq = PENTATONIC[idx] * (isCrit ? 1.25 : 1.0);
 
-    playBreak(isBig) {
-      if (!this._canPlay('break', 36)) return;
-      const t = this.ctx.currentTime;
-      // Warm sub punch
+      // Celesta fundamental
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(isBig ? 280 : 390, t);
-      osc.frequency.exponentialRampToValueAtTime(isBig ? 65 : 120, t + (isBig ? 0.22 : 0.11));
-      g.gain.setValueAtTime(isBig ? 0.34 : 0.18, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + (isBig ? 0.24 : 0.12));
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t + 0.08);
+      g.gain.setValueAtTime(isCrit ? 0.19 : 0.13, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
       osc.connect(g);
       g.connect(this.compressor);
       osc.start(t);
-      osc.stop(t + (isBig ? 0.25 : 0.13));
+      osc.stop(t + 0.13);
 
-      // Glassy shimmer
-      const osc2 = this.ctx.createOscillator();
-      const g2 = this.ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(1180 + Math.random() * 400, t);
-      osc2.frequency.exponentialRampToValueAtTime(1960, t + 0.07);
-      g2.gain.setValueAtTime(0.09, t);
-      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
-      osc2.connect(g2);
-      g2.connect(this.compressor);
-      osc2.start(t);
-      osc2.stop(t + 0.08);
+      // Shimmering bell overtone on crits or high combos
+      if (isCrit || combo >= 12) {
+        const bell = this.ctx.createOscillator();
+        const bg = this.ctx.createGain();
+        bell.type = 'triangle';
+        bell.frequency.setValueAtTime(freq * 2, t);
+        bg.gain.setValueAtTime(isCrit ? 0.09 : 0.045, t);
+        bg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        bell.connect(bg);
+        bg.connect(this.compressor);
+        bell.start(t);
+        bell.stop(t + 0.095);
+      }
     }
 
+    // Cute bubbly jelly "pop-boing!" + sparkle chime on break
+    playBreak(isBig) {
+      if (!this._canPlay('break', 38)) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isBig ? 260 : 340, t);
+      osc.frequency.exponentialRampToValueAtTime(isBig ? 740 : 880, t + (isBig ? 0.16 : 0.085));
+      g.gain.setValueAtTime(isBig ? 0.28 : 0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (isBig ? 0.2 : 0.1));
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(t);
+      osc.stop(t + (isBig ? 0.21 : 0.11));
+
+      // Twinkle star chime
+      const chime = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      chime.type = 'triangle';
+      chime.frequency.setValueAtTime(1567.98, t + 0.02);
+      cg.gain.setValueAtTime(0.08, t + 0.02);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      chime.connect(cg);
+      cg.connect(this.compressor);
+      chime.start(t + 0.02);
+      chime.stop(t + 0.15);
+    }
+
+    // Magical starlight beam twinkle
     playLaser() {
       if (!this._canPlay('laser', 50)) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(1250, t);
-      osc.frequency.exponentialRampToValueAtTime(220, t + 0.11);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1680, t);
+      osc.frequency.exponentialRampToValueAtTime(660, t + 0.11);
       g.gain.setValueAtTime(0.11, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
       osc.connect(g);
@@ -176,166 +200,171 @@
       osc.stop(t + 0.125);
     }
 
+    // Sparkly electric cat-ear zap
     playLightning() {
       if (!this._canPlay('lightning', 50)) return;
       const t = this.ctx.currentTime;
-      if (this.noiseBuf) {
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.noiseBuf;
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(2400, t);
-        filter.Q.value = 3;
-        const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0.16, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-        src.connect(filter);
-        filter.connect(g);
-        g.connect(this.compressor);
-        src.start(t);
-        src.stop(t + 0.095);
-      }
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1960, t);
+      osc.frequency.exponentialRampToValueAtTime(980, t + 0.06);
+      g.gain.setValueAtTime(0.1, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(t);
+      osc.stop(t + 0.08);
     }
 
+    // Fluffy strawberry confetti boom!
     playExplosion(big) {
       if (!this._canPlay('boom', big ? 45 : 75)) return;
       const t = this.ctx.currentTime;
-      const dur = big ? 0.38 : 0.18;
+      const dur = big ? 0.34 : 0.17;
 
-      // Low boom oscillator
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(big ? 150 : 190, t);
-      osc.frequency.exponentialRampToValueAtTime(32, t + dur);
-      g.gain.setValueAtTime(big ? 0.45 : 0.25, t);
+      osc.frequency.setValueAtTime(big ? 210 : 240, t);
+      osc.frequency.exponentialRampToValueAtTime(52, t + dur);
+      g.gain.setValueAtTime(big ? 0.36 : 0.2, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + dur);
       osc.connect(g);
       g.connect(this.compressor);
       osc.start(t);
       osc.stop(t + dur + 0.02);
 
-      // Filtered noise burst
       if (this.noiseBuf) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuf;
-        const lp = this.ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(big ? 1200 : 850, t);
-        lp.frequency.exponentialRampToValueAtTime(140, t + dur);
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(big ? 1600 : 1200, t);
         const ng = this.ctx.createGain();
-        ng.gain.setValueAtTime(big ? 0.3 : 0.16, t);
-        ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        src.connect(lp);
-        lp.connect(ng);
+        ng.gain.setValueAtTime(big ? 0.18 : 0.1, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.7);
+        src.connect(bp);
+        bp.connect(ng);
         ng.connect(this.compressor);
         src.start(t);
         src.stop(t + dur);
       }
     }
 
+    // Ethereal fairy warp whoosh
     playPortal() {
       if (!this._canPlay('portal', 70)) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(380, t);
-      osc.frequency.exponentialRampToValueAtTime(1180, t + 0.14);
-      g.gain.setValueAtTime(0.15, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(1560, t + 0.14);
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       osc.connect(g);
       g.connect(this.compressor);
       osc.start(t);
-      osc.stop(t + 0.16);
+      osc.stop(t + 0.17);
     }
 
+    // Sweet two-note crystal chime pickup
     playPickup() {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime;
-      [660, 990].forEach((freq, i) => {
+      [880, 1318.51].forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, t + i * 0.055);
-        g.gain.setValueAtTime(0.16, t + i * 0.055);
-        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.055 + 0.11);
+        g.gain.setValueAtTime(0.15, t + i * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.055 + 0.14);
         osc.connect(g);
         g.connect(this.compressor);
         osc.start(t + i * 0.055);
-        osc.stop(t + i * 0.055 + 0.12);
+        osc.stop(t + i * 0.055 + 0.15);
       });
     }
 
+    // Cheerful anime gacha-sparkle level up / Super-Weapon chord!
     playLevelUp(isSuper) {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime;
       const notes = isSuper
-        ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
-        : [523.25, 659.25, 783.99, 1046.5];
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0]
+        : [587.33, 739.99, 880.0, 1174.66];
       notes.forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
-        osc.type = isSuper ? 'triangle' : 'sine';
-        const st = t + i * 0.065;
+        osc.type = 'triangle';
+        const st = t + i * 0.055;
         osc.frequency.setValueAtTime(freq, st);
-        g.gain.setValueAtTime(isSuper ? 0.24 : 0.18, st);
-        g.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
+        g.gain.setValueAtTime(isSuper ? 0.2 : 0.16, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.34);
         osc.connect(g);
         g.connect(this.compressor);
         osc.start(st);
-        osc.stop(st + 0.3);
+        osc.stop(st + 0.35);
       });
     }
 
+    // Triumphant Blue Archive EX-Skill activation fanfare!
     playUltimate() {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(110, t);
-      osc.frequency.exponentialRampToValueAtTime(880, t + 0.35);
-      g.gain.setValueAtTime(0.28, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-      osc.connect(g);
-      g.connect(this.compressor);
-      osc.start(t);
-      osc.stop(t + 0.46);
+      [523.25, 659.25, 783.99, 987.77, 1318.51, 1567.98].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = i >= 4 ? 'triangle' : 'sine';
+        const st = t + i * 0.045;
+        osc.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.22, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.38);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(st);
+        osc.stop(st + 0.4);
+      });
       this.playExplosion(true);
     }
 
+    // Cute cartoon "aww-boing" when barrier takes damage
     playDamage() {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(190, t);
-      osc.frequency.linearRampToValueAtTime(85, t + 0.25);
-      g.gain.setValueAtTime(0.28, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.27);
-      osc.connect(g);
-      g.connect(this.compressor);
-      osc.start(t);
-      osc.stop(t + 0.28);
+      [340, 230].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        const st = t + i * 0.09;
+        osc.frequency.setValueAtTime(freq, st);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.72, st + 0.12);
+        g.gain.setValueAtTime(0.22, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.14);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(st);
+        osc.stop(st + 0.15);
+      });
     }
 
+    // Playful Total Assault Boss alert!
     playBossWarn() {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime;
       [0, 0.22].forEach((offset) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(220, t + offset);
-        osc.frequency.linearRampToValueAtTime(140, t + offset + 0.18);
-        g.gain.setValueAtTime(0.22, t + offset);
-        g.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.19);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, t + offset);
+        osc.frequency.linearRampToValueAtTime(587.33, t + offset + 0.16);
+        g.gain.setValueAtTime(0.2, t + offset);
+        g.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.18);
         osc.connect(g);
         g.connect(this.compressor);
         osc.start(t + offset);
-        osc.stop(t + offset + 0.2);
+        osc.stop(t + offset + 0.19);
       });
     }
   }

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   NEON RICOCHET: OVERDRIVE — Game Controller, State Machine & Combat Engine
+   BLUE RICOCHET: SCHALE BOUNCE! — Game Controller, EX Cut-ins & Combat Loop
    ========================================================================== */
 (function () {
   const NR = (window.NR = window.NR || {});
@@ -16,6 +16,8 @@
       this.pausedPhase = null;
       this.toastTimer = null;
       this.bossBannerTimer = null;
+      this.cutinTimer = null;
+      this.bubbleTimer = null;
 
       this.initEmptyState();
       this.cacheDom();
@@ -23,6 +25,7 @@
       this.renderLauncherSelector();
       this.syncStartRecords();
       this.syncMuteButton();
+      this.syncStudentVisuals();
 
       this.lastTimestamp = performance.now();
       requestAnimationFrame((ts) => this.loop(ts));
@@ -31,7 +34,7 @@
     initEmptyState() {
       const B = NR.BOARD;
       this.state = {
-        phase: 'menu', // menu | aiming | shooting | upgrading | victory | gameover
+        phase: 'menu',
         launcherId: this.selectedLauncherId,
         wave: 1,
         endless: false,
@@ -41,7 +44,7 @@
         level: 1,
         xp: 0,
         xpNext: 75,
-        pendingUpgrades: [], // queue of { isBossChest }
+        pendingUpgrades: [],
         returnToAimingAfterUpgrade: false,
 
         baseDamage: 12,
@@ -71,6 +74,8 @@
 
         combo: 0,
         maxCombo: 0,
+        comboQuote30Fired: false,
+        comboQuote100Fired: false,
         overloadTriggerAt: 40,
         ultEnergy: 0,
         ultMax: 55,
@@ -103,6 +108,9 @@
     cacheDom() {
       const $ = (id) => document.getElementById(id);
       this.dom = {
+        hudStudentImg: $('hud-student-img'),
+        hudStudentSchool: $('hud-student-school'),
+        hudStudentQuote: $('hud-student-quote'),
         hudLauncherTag: $('hud-launcher-tag'),
         hudWave: $('hud-wave'),
         hudScore: $('hud-score'),
@@ -124,6 +132,13 @@
 
         comboBanner: $('combo-banner'),
         comboCount: $('combo-count'),
+        stageBubble: $('stage-bubble'),
+        stageBubbleImg: $('stage-bubble-img'),
+        stageBubbleText: $('stage-bubble-text'),
+        exCutin: $('ex-cutin'),
+        exCutinImg: $('ex-cutin-img'),
+        exCutinName: $('ex-cutin-name'),
+        exCutinLine: $('ex-cutin-line'),
         bossBanner: $('boss-banner'),
         bossBannerName: $('boss-banner-name'),
         bossBannerDesc: $('boss-banner-desc'),
@@ -159,6 +174,7 @@
         btnMenu: $('btn-menu'),
         btnUltimate: $('btn-ultimate'),
         ultFill: $('ult-fill'),
+        ultAvatar: $('ult-avatar'),
         ultIcon: $('ult-icon'),
         ultName: $('ult-name'),
         ultStatus: $('ult-status'),
@@ -173,10 +189,50 @@
       };
     }
 
+    getActiveStudent() {
+      return NR.LAUNCHERS.find((l) => l.id === this.state.launcherId) || NR.LAUNCHERS[0];
+    }
+
+    syncStudentVisuals() {
+      const lc = this.getActiveStudent();
+      if (this.dom.hudStudentImg) this.dom.hudStudentImg.src = lc.portrait;
+      if (this.dom.hudStudentSchool) this.dom.hudStudentSchool.textContent = lc.school;
+      if (this.dom.hudLauncherTag) this.dom.hudLauncherTag.textContent = lc.name;
+      if (this.dom.ultAvatar) this.dom.ultAvatar.src = lc.portrait;
+      if (this.dom.stageBubbleImg) this.dom.stageBubbleImg.src = lc.portrait;
+      if (this.dom.exCutinImg) this.dom.exCutinImg.src = lc.portrait;
+    }
+
+    sayStudentQuote(key) {
+      const lc = this.getActiveStudent();
+      const line = lc.quotes && lc.quotes[key];
+      if (!line) return;
+      if (this.dom.hudStudentQuote) {
+        this.dom.hudStudentQuote.textContent = `「${line}」`;
+      }
+      this.dom.stageBubbleImg.src = lc.portrait;
+      this.dom.stageBubbleText.textContent = line;
+      this.dom.stageBubble.classList.remove('hidden');
+      clearTimeout(this.bubbleTimer);
+      this.bubbleTimer = setTimeout(() => {
+        this.dom.stageBubble.classList.add('hidden');
+      }, 2800);
+    }
+
+    showExCutin(lc) {
+      this.dom.exCutinImg.src = lc.portrait;
+      this.dom.exCutinName.textContent = lc.ultName;
+      this.dom.exCutinLine.textContent = lc.ultLine;
+      this.dom.exCutin.classList.remove('hidden');
+      clearTimeout(this.cutinTimer);
+      this.cutinTimer = setTimeout(() => {
+        this.dom.exCutin.classList.add('hidden');
+      }, 1150);
+    }
+
     bindEvents() {
       window.addEventListener('resize', () => this.renderer.resize());
 
-      // Start & Menus
       this.dom.btnResume.addEventListener('click', () => {
         if (this.pausedPhase) {
           this.state.phase = this.pausedPhase;
@@ -212,7 +268,7 @@
       this.dom.btnEnterEndless.addEventListener('click', () => {
         this.state.endless = true;
         this.dom.overlayVictory.classList.add('hidden');
-        this.showToast('🔥 已进入无尽狂暴模式！开启 Boss 宝箱！');
+        this.showToast('🔥 进入无尽总力战！开启金色 Boss 宝箱！');
         if (this.state.pendingUpgrades.length > 0) {
           this.openNextUpgradeModal();
         } else {
@@ -220,7 +276,6 @@
         }
       });
 
-      // Codex & Live Build Modal
       const openCodex = (defaultTab) => {
         if (defaultTab) {
           this.codexTab = defaultTab;
@@ -247,7 +302,6 @@
         });
       });
 
-      // Audio mute
       this.dom.btnMute.addEventListener('click', () => {
         NR.Audio.init();
         this.save.muted = NR.Audio.toggleMute();
@@ -255,21 +309,14 @@
         this.syncMuteButton();
       });
 
-      // Bottom Arcade Controls
       this.dom.btnUltimate.addEventListener('click', () => {
         NR.Audio.init();
         this.triggerUltimate();
       });
 
-      this.dom.btnSpeed.addEventListener('click', () => {
-        this.cycleSpeed();
-      });
+      this.dom.btnSpeed.addEventListener('click', () => this.cycleSpeed());
+      this.dom.btnRecall.addEventListener('click', () => this.recallBalls());
 
-      this.dom.btnRecall.addEventListener('click', () => {
-        this.recallBalls();
-      });
-
-      // Keyboard shortcuts
       window.addEventListener('keydown', (e) => {
         if (e.code === 'KeyM') {
           NR.Audio.init();
@@ -289,7 +336,6 @@
         }
       });
 
-      // Pointer Aiming & Firing (works smoothly on Mouse hover+click, Mouse drag, and Touch drag!)
       const canvas = this.canvas;
       const getCoords = (e) => {
         const rect = canvas.getBoundingClientRect();
@@ -309,7 +355,6 @@
         }
         s.aim.canceled = false;
         let angle = Math.atan2(Math.min(-12, dy), dx);
-        // Clamp angle safely away from flat horizontal (-168° to -12°)
         const minRad = -Math.PI + 0.21;
         const maxRad = -0.21;
         angle = Math.max(minRad, Math.min(maxRad, angle));
@@ -358,7 +403,7 @@
     }
 
     /* ======================================================================
-       RUN INITIALIZATION & UI SETUP
+       BLUE ARCHIVE STUDENT ROSTER SELECTOR
        ====================================================================== */
     renderLauncherSelector() {
       const grid = this.dom.launcherGrid;
@@ -367,16 +412,24 @@
         const card = document.createElement('div');
         card.className = 'launcher-card' + (lc.id === this.selectedLauncherId ? ' selected' : '');
         card.innerHTML = `
-          <div class="lc-head">
-            <span class="lc-icon">${lc.icon}</span>
-            <span class="lc-name">${lc.name}</span>
+          <div class="lc-top">
+            <img class="lc-portrait" src="${lc.portrait}" alt="${lc.name}" />
+            <div class="lc-title-wrap">
+              <span class="lc-school">${lc.school}</span>
+              <span class="lc-name">${lc.name}</span>
+            </div>
           </div>
           <div class="lc-balls">${lc.starterDesc}</div>
-          <div class="lc-ult">大招 <strong>${lc.ultName}</strong>：${lc.ultDesc}</div>
+          <div class="lc-ult"><strong>${lc.ultName}</strong>：${lc.ultDesc}</div>
         `;
         card.addEventListener('click', () => {
           this.selectedLauncherId = lc.id;
+          this.state.launcherId = lc.id;
           this.renderLauncherSelector();
+          this.syncStudentVisuals();
+          if (this.dom.hudStudentQuote && lc.quotes) {
+            this.dom.hudStudentQuote.textContent = `「${lc.quotes.start}」`;
+          }
         });
         grid.appendChild(card);
       }
@@ -400,6 +453,7 @@
       this.dom.overlayCodex.classList.add('hidden');
       this.dom.bossBanner.classList.add('hidden');
       this.dom.comboBanner.classList.add('hidden');
+      this.dom.exCutin.classList.add('hidden');
       this.dom.btnResume.classList.toggle('hidden', !allowResume);
       this.dom.overlayStart.classList.remove('hidden');
       this.syncStartRecords();
@@ -412,24 +466,20 @@
       const lc = NR.LAUNCHERS.find((l) => l.id === launcherId) || NR.LAUNCHERS[0];
       s.launcherId = lc.id;
       s.ultMax = lc.ultChargeNeeded;
-      s.ultEnergy = Math.round(lc.ultChargeNeeded * 0.25); // Give a tasty starter head-start
+      s.ultEnergy = Math.round(lc.ultChargeNeeded * 0.3);
 
-      // Populate starter balls & mark discovered
       for (const [bId, cnt] of Object.entries(lc.starterBalls)) {
         s.inventory.balls[bId] = { count: cnt, level: 1 };
         this.save.discoveredBalls[bId] = true;
       }
       NR.Roguelike.persistSave(this.save);
 
-      // Hide overlays
       this.dom.overlayStart.classList.add('hidden');
       this.dom.overlayGameover.classList.add('hidden');
       this.dom.overlayVictory.classList.add('hidden');
       this.dom.overlayUpgrade.classList.add('hidden');
 
-      // Spawn Wave 1 (plus a slight pre-populated Wave 0 row at row 2 for immediate aiming fun!)
       NR.Roguelike.spawnNormalWave(s, 1);
-      // Push wave 1 down to row 2 and spawn fresh row 1 so board starts exciting!
       for (const b of s.bricks) {
         b.row += 1;
         b.syncTargetPosition();
@@ -445,12 +495,13 @@
       s.phase = 'aiming';
       s.aim.active = true;
       s.aim.angle = -Math.PI * 0.42;
+      this.syncStudentVisuals();
       this.syncHud();
-      this.showToast(`⚡ ${lc.name} 已就绪！找准角度钻进顶缝连弹！`);
+      this.sayStudentQuote('start');
     }
 
     /* ======================================================================
-       VOLLEY LAUNCH, SPEED, RECALL & ULTIMATES
+       VOLLEY LAUNCH, SPEED, RECALL & BLUE ARCHIVE EX SKILLS
        ====================================================================== */
     buildInterleavedVolleyQueue() {
       const inv = this.state.inventory.balls;
@@ -465,14 +516,12 @@
         }
       }
 
-      // Put Golden Super-Weapons right near the front for instant dopamine!
       specials.sort((a, b) => {
         const sa = NR.SUPER_WEAPONS[a.type] ? 1 : 0;
         const sb = NR.SUPER_WEAPONS[b.type] ? 1 : 0;
         return sb - sa;
       });
 
-      // Interleave specials smoothly across normals
       const queue = [];
       const total = specials.length + normals.length;
       let si = 0;
@@ -503,9 +552,10 @@
       s.nextLaunchX = s.launchX;
       s.firstHitThisVolley = false;
       s.combo = 0;
+      s.comboQuote30Fired = false;
+      s.comboQuote100Fired = false;
       s.overloadTriggerAt = 40;
 
-      // Turbo Core grants +18% ultimate energy at turn start
       if (s.inventory.relics.turbo_core) {
         this.gainUltEnergy(s.ultMax * 0.18);
       }
@@ -528,16 +578,17 @@
             ? 2
             : 0;
 
-      const ball = new NR.Ball({
-        x: s.launchX,
-        y: B.LAUNCH_Y,
-        vx: Math.cos(ang) * B.BALL_SPEED,
-        vy: Math.sin(ang) * B.BALL_SPEED,
-        type: item.type,
-        level: item.level,
-        splitsLeft
-      });
-      s.balls.push(ball);
+      s.balls.push(
+        new NR.Ball({
+          x: s.launchX,
+          y: B.LAUNCH_Y,
+          vx: Math.cos(ang) * B.BALL_SPEED,
+          vy: Math.sin(ang) * B.BALL_SPEED,
+          type: item.type,
+          level: item.level,
+          splitsLeft
+        })
+      );
     }
 
     cycleSpeed() {
@@ -554,9 +605,7 @@
         s.firstLanded = true;
         s.nextLaunchX = s.launchX;
       }
-      for (const b of s.balls) {
-        b.returning = true;
-      }
+      for (const b of s.balls) b.returning = true;
       this.dom.btnRecall.disabled = true;
     }
 
@@ -572,47 +621,42 @@
       if (s.phase !== 'aiming' && s.phase !== 'shooting') return;
       if (s.ultEnergy < s.ultMax) return;
 
+      const lc = this.getActiveStudent();
       s.ultEnergy = 0;
       NR.Audio.playUltimate();
-      s.shake = Math.max(s.shake, 11);
-      s.hitstop = 0.04;
+      this.showExCutin(lc);
+      s.shake = Math.max(s.shake, 10);
+      s.hitstop = 0.16; // Brief dramatic anime cut-in freeze frame!
 
       const B = NR.BOARD;
       const powerBase = this.getEffectiveBaseDamage();
       const aliveBricks = s.bricks.filter((b) => !b.dead);
 
       if (s.launcherId === 'pulse') {
-        // 3 Wide Orbital Lasers down the highest-HP columns
         const colScores = new Array(B.COLS).fill(0);
         for (const b of aliveBricks) {
-          for (let c = b.col; c < b.col + b.wCells; c++) {
-            colScores[c] += b.hp;
-          }
+          for (let c = b.col; c < b.col + b.wCells; c++) colScores[c] += b.hp;
         }
         const cols = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => colScores[b] - colScores[a]).slice(0, 3);
         for (const col of cols) {
           const lx = B.WALL_PAD + (col + 0.5) * B.CELL_W;
-          s.fx.spawnLaser(lx, B.TOP_PAD, lx, B.DANGER_Y, '#00f0ff', 28, 0.45);
+          s.fx.spawnLaser(lx, B.TOP_PAD, lx, B.DANGER_Y, '#1ea7ff', 28, 0.52);
           for (const br of aliveBricks) {
             if (!br.dead && col >= br.col && col < br.col + br.wCells) {
-              this.applyDamage(br, powerBase * 7.5, { color: '#00f0ff', bypassShield: true, isCrit: true });
+              this.applyDamage(br, powerBase * 7.5, { color: '#0d85e8', bypassShield: true, isCrit: true });
             }
           }
         }
-        this.showToast('⚡ 天基轨道光束发射！');
       } else if (s.launcherId === 'storm') {
-        // 5 Rapid EMP Tempest Strikes across the whole board
         const strikes = Math.min(28, Math.max(8, aliveBricks.length * 2));
         for (let i = 0; i < strikes; i++) {
           const targets = s.bricks.filter((b) => !b.dead);
           if (targets.length === 0) break;
           const t = targets[Math.floor(Math.random() * targets.length)];
-          s.fx.spawnLightning(B.WIDTH / 2 + (Math.random() - 0.5) * 180, B.TOP_PAD, t.cx, t.cy, '#ffd53d', 0.28);
-          this.applyDamage(t, powerBase * 3.8, { color: '#ffd53d', bypassShield: true });
+          s.fx.spawnLightning(B.WIDTH / 2 + (Math.random() - 0.5) * 180, B.TOP_PAD, t.cx, t.cy, '#ffae00', 0.32);
+          this.applyDamage(t, powerBase * 3.8, { color: '#d97706', bypassShield: true });
         }
-        this.showToast('🌩️ 全频电磁风暴横扫全场！');
       } else if (s.launcherId === 'phantom') {
-        // Duplicate every active flying ball (or spawn 14 instant phantom balls if aiming)
         const current = s.balls.filter((b) => !b.dead && !b.returning);
         if (current.length >= 2) {
           let spawned = 0;
@@ -633,10 +677,8 @@
             );
             spawned++;
           }
-          s.fx.spawnRing(B.WIDTH / 2, B.HEIGHT * 0.45, 220, '#39ff7a', 0.4, 5);
-          this.showToast(`✨ 量子镜像倍增！额外生成 ${spawned} 颗幻影弹珠！`);
+          s.fx.spawnRing(B.WIDTH / 2, B.HEIGHT * 0.45, 220, '#ff66a8', 0.45, 6);
         } else {
-          // Aiming burst: immediately shoot 14 fan-spread phantom balls!
           if (s.phase === 'aiming') {
             s.phase = 'shooting';
             s.aim.active = false;
@@ -665,20 +707,16 @@
               })
             );
           }
-          this.showToast('✨ 量子幻影齐射 14 颗弹珠！');
         }
       } else if (s.launcherId === 'singularity') {
-        // Gravity Collapse: board-wide AoE + freeze next brick descent!
         s.freezeNextDescent = true;
-        s.fx.spawnRing(B.WIDTH / 2, B.DANGER_Y * 0.5, 280, '#b666ff', 0.5, 7);
+        s.fx.spawnRing(B.WIDTH / 2, B.DANGER_Y * 0.5, 280, '#9b5cff', 0.52, 7);
         s.fx.spawnBlackhole(B.WIDTH / 2, B.DANGER_Y * 0.48, 130, powerBase * 2.2, true);
         for (const br of aliveBricks) {
-          this.applyDamage(br, powerBase * 5.2, { color: '#c47dff', bypassShield: true });
+          this.applyDamage(br, powerBase * 5.2, { color: '#7c3aed', bypassShield: true });
         }
-        this.showToast('🌌 引力坍缩！全屏重击 + 冻结下回合方块下压！');
       }
 
-      // If Ultimate fired while aiming, resolve immediate clear / campaign victory / level-ups cleanly
       if (s.phase === 'aiming') {
         s.bricks = s.bricks.filter((b) => !b.dead);
         if (s.justClearedCampaign) {
@@ -706,11 +744,10 @@
     }
 
     /* ======================================================================
-       COMBAT, DAMAGE, SPECIAL BALLS & SUPER-WEAPON TRIGGERS
+       COMBAT, SPECIAL BALLS & SUPER-WEAPON TRIGGERS
        ====================================================================== */
     getEffectiveBaseDamage() {
       const s = this.state;
-      // Scale base damage modestly with level so progression feels crisp
       const lvlScale = 1 + (s.level - 1) * 0.14;
       const comboAmp = s.inventory.relics.combo_amp
         ? 1 + Math.floor(s.combo / 25) * 0.14
@@ -722,17 +759,23 @@
       const s = this.state;
       const def = NR.getBallDef(ball.type);
 
-      // Increment combo & check Overload Coil milestone
       s.combo++;
       if (s.combo > s.maxCombo) s.maxCombo = s.combo;
       this.gainUltEnergy(1);
+
+      if (s.combo >= 30 && !s.comboQuote30Fired) {
+        s.comboQuote30Fired = true;
+        this.sayStudentQuote('combo30');
+      } else if (s.combo >= 100 && !s.comboQuote100Fired) {
+        s.comboQuote100Fired = true;
+        this.sayStudentQuote('combo100');
+      }
 
       if (s.inventory.relics.overload_coil && s.combo >= s.overloadTriggerAt) {
         s.overloadTriggerAt += 40;
         this.triggerOverloadCoil();
       }
 
-      // Compute damage with ball type, wall bounce relic, ceiling king relic & crit
       let dmg = this.getEffectiveBaseDamage() * (def.dmgMult || 1.0) * ball.dmgMult;
       if (ball.level > 1) dmg *= 1 + (ball.level - 1) * 0.2;
 
@@ -749,7 +792,6 @@
       const isCrit = Math.random() < critChance;
       if (isCrit) dmg *= 2.0;
 
-      // Front shield check (bottom hits reduced by 80%; flanking top/side deals bonus crit!)
       const isFrontShielded =
         (brick.kind === 'shield' || (brick.kind === 'boss' && brick.bossMeta && brick.bossMeta.hasFrontShield)) &&
         hit.face === 'bottom';
@@ -757,23 +799,21 @@
       let finalDmg = dmg;
       if (isFrontShielded) {
         finalDmg *= 0.2;
-        s.fx.spawnText(hit.hitX, hit.hitY - 6, 'SHIELD', '#7cf7ff', 10);
+        s.fx.spawnText(hit.hitX, hit.hitY - 6, '饼干盾!', '#0d85e8', 11);
       } else if (brick.kind === 'shield' && hit.face !== 'bottom') {
-        finalDmg *= 1.35; // Reward flanking!
+        finalDmg *= 1.35;
       }
 
       NR.Audio.playHit(s.combo, isCrit, isFrontShielded);
-      s.fx.spawnParticles(hit.hitX, hit.hitY, isCrit ? '#ffd53d' : def.color, isCrit ? 8 : 5, 160);
+      s.fx.spawnParticles(hit.hitX, hit.hitY, isCrit ? '#ffb81c' : def.color, isCrit ? 8 : 5, 160);
 
-      // First Strike Relic
       if (!s.firstHitThisVolley) {
         s.firstHitThisVolley = true;
         if (s.inventory.relics.first_strike) {
-          this.triggerExplosion(hit.hitX, hit.hitY, 120, this.getEffectiveBaseDamage() * 5.0, '#ff7b29', true);
+          this.triggerExplosion(hit.hitX, hit.hitY, 120, this.getEffectiveBaseDamage() * 5.0, '#ff5692', true);
         }
       }
 
-      // Apply Frost / Prism fragile debuff BEFORE damage calculation on subsequent effects
       if (ball.type === 'frost' || ball.type === 'prism' || ball.isPrismClone) {
         brick.fragileTurns = 2;
         brick.fragileMult = ball.type === 'prism' || ball.isPrismClone ? 1.5 : 1.35;
@@ -781,23 +821,19 @@
 
       const killed = this.applyDamage(brick, finalDmg, {
         isCrit,
-        color: isCrit ? '#ffd53d' : def.color,
+        color: isCrit ? '#e58e00' : '#1d3152',
         bypassShield: false
       });
 
-      // Trigger Special Ball / Super-Weapon Effects
       this.triggerBallSpecialEffect(ball, brick, hit);
-
       this.syncComboOverlay();
 
-      // Frost / Prism Piercing: if hit destroyed the brick, keep flying right through!
       const canPierce = ball.type === 'frost' || ball.type === 'prism' || ball.isPrismClone;
       return canPierce && killed;
     }
 
     triggerBallSpecialEffect(ball, brick, hit) {
       const s = this.state;
-      const B = NR.BOARD;
       const base = this.getEffectiveBaseDamage();
       const lvl = ball.level || 1;
 
@@ -805,29 +841,27 @@
         const dualAxis = lvl >= 3 && Math.random() < 0.35;
         const horizontal = Math.random() < 0.55;
         const laserDmg = base * (0.72 + lvl * 0.16);
-        if (horizontal || dualAxis) this.fireRowLaser(brick.cy, laserDmg, '#00f0ff');
-        if (!horizontal || dualAxis) this.fireColLaser(brick.cx, laserDmg, '#00f0ff');
+        if (horizontal || dualAxis) this.fireRowLaser(brick.cy, laserDmg, '#1ea7ff');
+        if (!horizontal || dualAxis) this.fireColLaser(brick.cx, laserDmg, '#ff66a8');
       } else if (ball.type === 'lightning' || ball.isElectricClone) {
         const jumps = ball.isElectricClone ? 2 : 2 + lvl;
         const arcDmg = base * (ball.isElectricClone ? 0.55 : 0.68 + lvl * 0.15);
-        this.fireChainLightning(brick, jumps, arcDmg, '#ffe64d');
+        this.fireChainLightning(brick, jumps, arcDmg, '#ffae00');
       } else if (ball.type === 'bomb') {
         const rad = 92 + lvl * 10;
         const boomDmg = base * (0.85 + lvl * 0.22);
-        this.triggerExplosion(hit.hitX, hit.hitY, rad, boomDmg, '#ff6b2b', false);
+        this.triggerExplosion(hit.hitX, hit.hitY, rad, boomDmg, '#ff5294', false);
       } else if (ball.type === 'split' && ball.splitsLeft > 0) {
         ball.splitsLeft--;
         this.spawnSplitClones(ball, 2, 0.68 + lvl * 0.08, false, false);
       } else if (ball.type === 'blackhole') {
         const rad = 84 + lvl * 9;
         s.fx.spawnBlackhole(hit.hitX, hit.hitY, rad, base * (0.45 + lvl * 0.12), false);
-      }
-      // --- 4 GOLDEN SUPER-WEAPONS ---
-      else if (ball.type === 'railgun') {
+      } else if (ball.type === 'railgun') {
         const megaDmg = base * 1.35;
-        this.fireRowLaser(brick.cy, megaDmg, '#ffd53d', 14);
-        this.fireColLaser(brick.cx, megaDmg, '#00f0ff', 14);
-        this.fireChainLightning(brick, 4, base * 1.0, '#ffd53d');
+        this.fireRowLaser(brick.cy, megaDmg, '#ffb81c', 14);
+        this.fireColLaser(brick.cx, megaDmg, '#1ea7ff', 14);
+        this.fireChainLightning(brick, 4, base * 1.0, '#ffb81c');
         s.shake = Math.max(s.shake, 4.5);
       } else if (ball.type === 'supernova') {
         s.fx.spawnBlackhole(hit.hitX, hit.hitY, 125, base * 0.9, true);
@@ -835,7 +869,7 @@
         ball.splitsLeft--;
         this.spawnSplitClones(ball, 3, 0.85, false, true);
       } else if (ball.type === 'thunder_swarm') {
-        this.fireChainLightning(brick, 3, base * 0.85, '#fff066');
+        this.fireChainLightning(brick, 3, base * 0.85, '#ffb81c');
         if (ball.splitsLeft > 0) {
           ball.splitsLeft--;
           this.spawnSplitClones(ball, 2, 0.78, true, false);
@@ -892,8 +926,8 @@
       const s = this.state;
       NR.Audio.playExplosion(big);
       s.fx.spawnRing(x, y, radius, color, big ? 0.38 : 0.28, big ? 6 : 4);
-      s.fx.spawnParticles(x, y, color, big ? 18 : 10, big ? 260 : 190);
-      s.shake = Math.max(s.shake, big ? 8 : 3.5);
+      s.fx.spawnParticles(x, y, color, big ? 18 : 10, big ? 250 : 185);
+      s.shake = Math.max(s.shake, big ? 7.5 : 3.2);
       if (big) s.hitstop = Math.max(s.hitstop, 0.025);
 
       for (const br of s.bricks) {
@@ -939,8 +973,8 @@
       for (let i = 0; i < Math.min(3, targets.length); i++) {
         const t = targets[Math.floor(Math.random() * targets.length)];
         if (t.dead) continue;
-        s.fx.spawnLightning(t.cx, B.TOP_PAD, t.cx, t.cy, '#00f0ff', 0.26);
-        this.applyDamage(t, dmg, { color: '#00f0ff', isCrit: true, bypassShield: true });
+        s.fx.spawnLightning(t.cx, B.TOP_PAD, t.cx, t.cy, '#1ea7ff', 0.26);
+        this.applyDamage(t, dmg, { color: '#0d85e8', isCrit: true, bypassShield: true });
       }
       NR.Audio.playLightning();
     }
@@ -950,16 +984,13 @@
       const s = this.state;
 
       let dmg = rawDmg;
-      if (brick.fragileTurns > 0) {
-        dmg *= brick.fragileMult || 1.35;
-      }
+      if (brick.fragileTurns > 0) dmg *= brick.fragileMult || 1.35;
       dmg = Math.max(1, Math.round(dmg));
 
       brick.hp -= dmg;
       brick.hitFlash = 1.0;
       brick.hitScale = brick.kind === 'boss' ? 1.04 : 1.1;
 
-      // Execution Chip Relic: vaporize non-Boss bricks below 20% HP
       let executed = false;
       if (
         brick.hp > 0 &&
@@ -972,12 +1003,12 @@
       }
 
       if (!opts.silentText || opts.isCrit || executed) {
-        const txt = executed ? '☠ 处决' : opts.isCrit ? `${dmg}!` : `${dmg}`;
+        const txt = executed ? '💮 满分!' : opts.isCrit ? `${dmg}!` : `${dmg}`;
         s.fx.spawnText(
           brick.cx,
-          brick.y + 8,
+          brick.y + 6,
           txt,
-          executed ? '#ff2a85' : opts.color || '#ffffff',
+          executed ? '#ff3377' : opts.color || '#1d3152',
           opts.isCrit || executed ? 16 : 12.5
         );
       }
@@ -999,57 +1030,42 @@
       const isBoss = brick.kind === 'boss';
       const isElite = brick.kind === 'shield' || brick.kind === 'splitter' || brick.kind === 'healer';
       NR.Audio.playBreak(isBoss || isElite);
-      s.fx.spawnParticles(brick.cx, brick.cy, isBoss ? '#ffd53d' : '#00f0ff', isBoss ? 36 : 14, isBoss ? 300 : 200);
+      s.fx.spawnParticles(brick.cx, brick.cy, isBoss ? '#ffbe2e' : '#ff66a8', isBoss ? 36 : 12, isBoss ? 290 : 190);
+      s.fx.spawnParticles(brick.cx, brick.cy, '#1ea7ff', isBoss ? 20 : 6, 170);
 
-      // Score & XP
       s.score += Math.round(brick.maxHp * (isBoss ? 5 : 1.5));
       this.gainXp(brick.xpValue + (executed ? 2 : 0));
 
-      // Nano Vamp heal on Elite / Boss kill
       if ((isElite || isBoss) && s.inventory.relics.nano_vamp) {
         this.healPlayer(14);
       }
 
-      // Barrel chain detonation!
       if (brick.kind === 'barrel') {
         const boomDmg = Math.max(this.getEffectiveBaseDamage() * 6.5, brick.maxHp * 2.2);
-        this.triggerExplosion(brick.cx, brick.cy, 128, boomDmg, '#ff6b2b', true);
+        this.triggerExplosion(brick.cx, brick.cy, 128, boomDmg, '#ff5692', true);
       }
 
-      // Slime Splitter splits into 2 mini bricks in adjacent free slots!
       if (brick.kind === 'splitter') {
         const B = NR.BOARD;
         const miniHp = Math.max(8, Math.round(brick.maxHp * 0.34));
-        const dirs = [-1, 1];
-        for (const dc of dirs) {
+        for (const dc of [-1, 1]) {
           const nc = brick.col + dc;
           if (nc < 0 || nc >= B.COLS) continue;
           const occupied = s.bricks.some(
             (o) => !o.dead && nc >= o.col && nc < o.col + o.wCells && brick.row >= o.row && brick.row < o.row + o.hCells
           );
           if (!occupied) {
-            s.bricks.push(
-              new NR.Brick({
-                col: nc,
-                row: brick.row,
-                kind: 'normal',
-                hp: miniHp,
-                xpValue: 6
-              })
-            );
+            s.bricks.push(new NR.Brick({ col: nc, row: brick.row, kind: 'normal', hp: miniHp, xpValue: 6 }));
           }
         }
       }
 
-      // Boss defeated celebration + guaranteed Boss Chest!
       if (isBoss) {
-        s.shake = 16;
-        s.hitstop = 0.07;
-        s.fx.spawnRing(brick.cx, brick.cy, 240, '#ffd53d', 0.6, 8);
+        s.shake = 14;
+        s.hitstop = 0.08;
+        s.fx.spawnRing(brick.cx, brick.cy, 240, '#ffbe2e', 0.6, 8);
         s.pendingUpgrades.push({ isBossChest: true });
-        this.showToast(`🏆 击败 ${brick.bossMeta ? brick.bossMeta.name : 'BOSS'}！获得金色传说宝箱！`);
-
-        // Campaign Victory Check at Wave 30
+        this.showToast(`🏆 击败 ${brick.bossMeta ? brick.bossMeta.name : 'BOSS'}！获得金色补给箱！`);
         if (s.wave === NR.BOARD.MAX_WAVE_CAMPAIGN && !s.endless) {
           s.justClearedCampaign = true;
         }
@@ -1072,12 +1088,12 @@
       const before = s.hp;
       s.hp = Math.min(s.maxHp, s.hp + amount);
       if (s.hp > before) {
-        s.fx.spawnText(s.launchX, NR.BOARD.LAUNCH_Y - 22, `+${Math.round(s.hp - before)} HP`, '#39ff7a', 14);
+        s.fx.spawnText(s.launchX, NR.BOARD.LAUNCH_Y - 26, `+${Math.round(s.hp - before)} ♥`, '#12b886', 14);
       }
     }
 
     /* ======================================================================
-       END OF VOLLEY -> UPGRADES -> ADVANCE BRICKS -> NEXT WAVE
+       END OF VOLLEY -> UPGRADES -> ADVANCE -> NEXT WAVE
        ====================================================================== */
     onVolleyFinished() {
       const s = this.state;
@@ -1086,25 +1102,21 @@
       this.dom.btnRecall.disabled = true;
       this.dom.comboBanner.classList.add('hidden');
 
-      // Clean up dead bricks & collected pickups
       s.bricks = s.bricks.filter((b) => !b.dead);
       s.pickups = s.pickups.filter((p) => !p.collected);
 
-      // Full-clear bonus!
       if (s.bricks.length === 0) {
         s.score += s.wave * 250;
-        this.showToast(`✨ FULL CLEAR! 清屏奖励 +${s.wave * 250} 分`);
+        this.showToast(`✨ PERFECT CLEAR! 清屏加分 +${s.wave * 250}`);
         if (s.inventory.relics.nano_vamp) this.healPlayer(14);
       }
 
-      // Check Wave 30 Campaign Victory modal BEFORE normal turn transition
       if (s.justClearedCampaign) {
         s.justClearedCampaign = false;
         this.triggerCampaignVictory();
         return;
       }
 
-      // Check queued Level-Up / Boss Chest upgrades
       if (s.pendingUpgrades.length > 0) {
         this.openNextUpgradeModal();
         return;
@@ -1127,13 +1139,13 @@
       NR.Audio.playLevelUp(hasSuper || next.isBossChest);
 
       this.dom.upgradeBadge.textContent = next.isBossChest
-        ? '🏆 BOSS CHEST · 金色传说宝箱'
-        : `★ LEVEL ${s.level} · 肉鸽三选一`;
+        ? '🏆 总力战补给 · 金色传说宝箱'
+        : `★ LEVEL ${s.level} · 战术补给三选一`;
       this.dom.upgradeBadge.className = 'upgrade-badge' + (next.isBossChest ? ' boss-chest' : '');
-      this.dom.upgradeTitle.textContent = hasSuper ? '金色超武觉醒就绪！' : '选择一项核心强化';
+      this.dom.upgradeTitle.textContent = hasSuper ? '✨ 金色【联合奥义】觉醒就绪！' : '老师，请选择一项强化！';
       this.dom.upgradeSubtitle.textContent = hasSuper
-        ? '你的双球组合已满足融合配方，立即觉醒金色超武！'
-        : '扩充特效球编队或装备全局遗物，凑齐配方解锁超武';
+        ? '双球羁绊达成！立即觉醒超强金色联合奥义'
+        : '扩充魔弹编队或装备学园饰品，凑齐配方觉醒联合奥义';
 
       const container = this.dom.upgradeCards;
       container.innerHTML = '';
@@ -1170,12 +1182,12 @@
         inv.balls[card.id] = { count: 2, level: 1 };
         this.save.discoveredSupers[card.id] = true;
         NR.Audio.playLevelUp(true);
-        this.showToast(`🌟 觉醒超武【${card.name}】×2 已装填入弹夹！`);
+        this.showToast(`🌟 联合奥义【${card.name}】×2 装填完毕！`);
+        this.sayStudentQuote('super');
       } else if (card.kind === 'ball') {
         const cur = inv.balls[card.id];
-        if (!cur || cur.count === 0) {
-          inv.balls[card.id] = { count: 2, level: 1 };
-        } else {
+        if (!cur || cur.count === 0) inv.balls[card.id] = { count: 2, level: 1 };
+        else {
           cur.count += 1;
           cur.level += 1;
         }
@@ -1183,7 +1195,6 @@
       } else if (card.kind === 'relic') {
         inv.relics[card.id] = true;
         this.save.discoveredRelics[card.id] = true;
-        // Immediate relic acquisition effects
         if (card.id === 'nano_vamp') {
           s.maxHp += 15;
           this.healPlayer(20);
@@ -1220,7 +1231,6 @@
       const s = this.state;
       const B = NR.BOARD;
 
-      // 1. Healer Totem Bricks heal adjacent bricks before stepping down
       for (const h of s.bricks) {
         if (h.dead || h.kind !== 'healer') continue;
         const healAmt = Math.max(8, Math.round(h.maxHp * 0.22));
@@ -1230,16 +1240,12 @@
             o.hp = Math.min(o.maxHp, o.hp + healAmt);
           }
         }
-        s.fx.spawnRing(h.cx, h.cy, 72, '#39ff7a', 0.35, 3);
+        s.fx.spawnRing(h.cx, h.cy, 72, '#12b886', 0.35, 3);
       }
 
-      // 2. Boss active ability (if a boss is alive)
       const activeBoss = s.bricks.find((b) => !b.dead && b.kind === 'boss');
-      if (activeBoss) {
-        NR.Roguelike.runBossEndTurnAbility(s, activeBoss);
-      }
+      if (activeBoss) NR.Roguelike.runBossEndTurnAbility(s, activeBoss);
 
-      // 3. Step all bricks & pickups down 1 row (unless frozen by Singularity Ultimate!)
       let breachDamage = 0;
       const frozen = s.freezeNextDescent;
       s.freezeNextDescent = false;
@@ -1248,24 +1254,20 @@
         for (const b of s.bricks) {
           if (b.dead) continue;
           if (b.fragileTurns > 0) b.fragileTurns--;
-
           b.row += 1;
           b.syncTargetPosition();
 
-          // Check breach past Danger Floor (row + hCells > ROWS)
           if (b.row + b.hCells > B.ROWS) {
             if (b.kind === 'boss') {
-              // Boss slams shield for heavy damage and bounces back 2 rows!
               breachDamage += 35;
               b.row = Math.max(2, b.row - 2);
               b.syncTargetPosition();
-              s.fx.spawnRing(b.cx, B.DANGER_Y, 150, '#ff2a55', 0.45, 6);
+              s.fx.spawnRing(b.cx, B.DANGER_Y, 150, '#ff4585', 0.45, 6);
             } else {
-              // Normal/Elite brick explodes against player's shield line!
               breachDamage += b.kind === 'normal' || b.kind === 'triangle' ? 14 : 20;
               b.dead = true;
-              s.fx.spawnParticles(b.cx, B.DANGER_Y, '#ff3355', 16, 220);
-              s.fx.spawnRing(b.cx, B.DANGER_Y, 64, '#ff3355', 0.3, 4);
+              s.fx.spawnParticles(b.cx, B.DANGER_Y, '#ff5692', 14, 210);
+              s.fx.spawnRing(b.cx, B.DANGER_Y, 64, '#ff5692', 0.3, 4);
             }
           }
         }
@@ -1281,23 +1283,21 @@
       s.bricks = s.bricks.filter((b) => !b.dead);
       s.pickups = s.pickups.filter((p) => !p.collected);
 
-      // Decay wormhole portals
       for (const pt of s.portals) pt.ttlTurns--;
       s.portals = s.portals.filter((pt) => pt.ttlTurns > 0);
 
-      // Apply shield breach damage (with Aegis Reflect relic mitigation & retaliation!)
       if (breachDamage > 0) {
         if (s.inventory.relics.aegis_reflect) {
           breachDamage = Math.round(breachDamage * 0.6);
-          // Retaliation horizontal laser sweeps rows 8 & 9!
-          this.fireRowLaser(B.DANGER_Y - B.CELL_H * 0.5, this.getEffectiveBaseDamage() * 4.5, '#00f0ff', 14);
-          this.fireRowLaser(B.DANGER_Y - B.CELL_H * 1.5, this.getEffectiveBaseDamage() * 4.5, '#00f0ff', 14);
+          this.fireRowLaser(B.DANGER_Y - B.CELL_H * 0.5, this.getEffectiveBaseDamage() * 4.5, '#1ea7ff', 14);
+          this.fireRowLaser(B.DANGER_Y - B.CELL_H * 1.5, this.getEffectiveBaseDamage() * 4.5, '#1ea7ff', 14);
         }
         s.hp = Math.max(0, s.hp - breachDamage);
         s.damageFlash = 1.0;
-        s.shake = 12;
+        s.shake = 10;
         NR.Audio.playDamage();
-        s.fx.spawnText(B.WIDTH / 2, B.DANGER_Y - 14, `-${breachDamage} HP 护盾受创!`, '#ff3355', 16);
+        this.sayStudentQuote('hurt');
+        s.fx.spawnText(B.WIDTH / 2, B.DANGER_Y - 14, `-${breachDamage} ♥ 结界受创!`, '#ff2667', 16);
 
         if (s.hp <= 0) {
           this.triggerGameOver();
@@ -1305,14 +1305,12 @@
         }
       }
 
-      // 4. Advance wave counter & Ball Factory periodic bonus
       s.wave++;
       if (s.inventory.relics.ball_factory && s.wave % 3 === 0) {
         s.inventory.balls.normal.count += 1;
-        this.showToast('🧬 量子增殖炉：自动增产 +1 脉冲光球！');
+        this.showToast('🎁 扭蛋补给机：自动补充 +1 颗星光魔导弹！');
       }
 
-      // 5. Spawn new wave (or Boss every 10 waves!)
       const hasBossAlready = s.bricks.some((b) => !b.dead && b.kind === 'boss');
       if (s.wave % 10 === 0 && !hasBossAlready) {
         const bossMeta = NR.Roguelike.spawnBossWave(s, s.wave);
@@ -1334,22 +1332,19 @@
       if (s.wave > this.save.bestWave) this.save.bestWave = s.wave;
       if (s.maxCombo > this.save.maxCombo) this.save.maxCombo = s.maxCombo;
 
-      const lc = NR.LAUNCHERS.find((l) => l.id === s.launcherId);
+      const lc = this.getActiveStudent();
       const now = new Date();
       const dateStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
       this.save.history.unshift({
         date: dateStr,
-        launcher: lc ? lc.name : '脉冲光学炮',
+        launcher: lc.name,
         wave: s.wave,
         score: s.score,
         maxCombo: s.maxCombo,
         victory: !!isVictory
       });
-      this.save.history = this.save.history
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
-
+      this.save.history = this.save.history.sort((a, b) => b.score - a.score).slice(0, 10);
       NR.Roguelike.persistSave(this.save);
     }
 
@@ -1364,10 +1359,10 @@
       ).length;
 
       this.dom.victoryStats.innerHTML = `
-        <div class="res-stat"><span>通关波次</span><strong class="cyan">WAVE ${s.wave}</strong></div>
-        <div class="res-stat"><span>当前总分</span><strong class="gold">${s.score.toLocaleString()}</strong></div>
-        <div class="res-stat"><span>本局最高连击</span><strong class="magenta">${s.maxCombo}</strong></div>
-        <div class="res-stat"><span>觉醒超武数</span><strong class="lime">${supersCount}</strong></div>
+        <div class="res-stat"><span>通关波次</span><strong class="sky">WAVE ${s.wave}</strong></div>
+        <div class="res-stat"><span>当前总分</span><strong class="amber">${s.score.toLocaleString()}</strong></div>
+        <div class="res-stat"><span>本局最高连击</span><strong class="pink">${s.maxCombo}</strong></div>
+        <div class="res-stat"><span>觉醒联合奥义</span><strong class="mint">${supersCount}</strong></div>
       `;
       this.dom.overlayVictory.classList.remove('hidden');
       this.syncHud();
@@ -1380,14 +1375,14 @@
 
       const isNewRecord = s.score >= this.save.highScore && s.score > 0;
       this.dom.gameoverReason.textContent = isNewRecord
-        ? '🎉 恭喜刷新个人历史最高分纪录！'
-        : '护盾生命归零，换一套发射器流派再战一局！';
+        ? '🎉 老师太强啦！刷新了夏莱历史最高分纪录！'
+        : '没关系老师，喝杯草莓奶茶换位学生再战一局吧！';
 
       this.dom.gameoverStats.innerHTML = `
-        <div class="res-stat"><span>抵达波次</span><strong class="cyan">WAVE ${s.wave}</strong></div>
-        <div class="res-stat"><span>最终得分</span><strong class="gold">${s.score.toLocaleString()}</strong></div>
-        <div class="res-stat"><span>最高连击</span><strong class="magenta">${s.maxCombo}</strong></div>
-        <div class="res-stat"><span>弹夹总量</span><strong class="lime">${s.getTotalBallCount()} 球</strong></div>
+        <div class="res-stat"><span>抵达波次</span><strong class="sky">WAVE ${s.wave}</strong></div>
+        <div class="res-stat"><span>最终总分</span><strong class="amber">${s.score.toLocaleString()}</strong></div>
+        <div class="res-stat"><span>最高连击</span><strong class="pink">${s.maxCombo}</strong></div>
+        <div class="res-stat"><span>弹夹魔弹</span><strong class="mint">${s.getTotalBallCount()} 颗</strong></div>
       `;
       this.dom.overlayGameover.classList.remove('hidden');
       this.syncHud();
@@ -1401,14 +1396,13 @@
         const s = this.state;
         const ballEntries = Object.entries(s.inventory.balls).filter(([, e]) => e.count > 0);
         if (ballEntries.length === 0) {
-          body.innerHTML = '<div class="empty-hint">开始一局游戏后，可在此实时查看当前弹夹、超武进度与遗物。</div>';
+          body.innerHTML = '<div class="empty-hint">出击后可在此实时查看当前魔弹编队、联合奥义进度与饰品。</div>';
           return;
         }
-        // Current Ball Queue
         const bSec = document.createElement('div');
         bSec.className = 'codex-entry';
         bSec.style.flexDirection = 'column';
-        bSec.innerHTML = `<strong style="color:#00f0ff;margin-bottom:6px">当前弹夹编队（共 ${s.getTotalBallCount()} 球）</strong>`;
+        bSec.innerHTML = `<strong style="color:#0b6bd4;margin-bottom:6px">当前魔弹编队（共 ${s.getTotalBallCount()} 颗）</strong>`;
         const pills = document.createElement('div');
         pills.className = 'ball-queue-list';
         for (const [id, e] of ballEntries) {
@@ -1421,11 +1415,10 @@
         bSec.appendChild(pills);
         body.appendChild(bSec);
 
-        // Live Super-Weapon Recipe Progress
         for (const st of NR.Roguelike.getSuperWeaponStatuses(s.inventory)) {
           const row = document.createElement('div');
           row.className = 'recipe-row' + (st.forged ? ' forged' : st.ready ? ' ready' : '');
-          const stateTag = st.forged ? '<span class="lime">已觉醒 ✓</span>' : st.ready ? '<span class="gold">下次升级可融合!</span>' : '<span class="hint-text">未合成</span>';
+          const stateTag = st.forged ? '<span class="mint">已觉醒 ✓</span>' : st.ready ? '<span class="amber">升级可融合!</span>' : '<span class="hint-text">未合成</span>';
           row.innerHTML = `
             <div class="recipe-top"><span>${st.def.icon} ${st.def.name}</span>${stateTag}</div>
             <div class="recipe-ing">
@@ -1437,17 +1430,14 @@
           body.appendChild(row);
         }
 
-        // Active Relics
-        const relIds = Object.keys(s.inventory.relics);
-        for (const id of relIds) {
+        for (const id of Object.keys(s.inventory.relics)) {
           const r = NR.RELICS[id];
           const item = document.createElement('div');
           item.className = 'codex-entry';
-          item.innerHTML = `<div class="codex-ic">${r.icon}</div><div class="codex-info"><strong>${r.name} <span class="tag-violet">生效中</span></strong><p>${r.desc}</p></div>`;
+          item.innerHTML = `<div class="codex-ic">${r.icon}</div><div class="codex-info"><strong>${r.name} <span class="tag-violet">装备中</span></strong><p>${r.desc}</p></div>`;
           body.appendChild(item);
         }
       } else if (this.codexTab === 'balls') {
-        // 4 Super-Weapons first
         for (const [id, sw] of Object.entries(NR.SUPER_WEAPONS)) {
           const unlocked = !!this.save.discoveredSupers[id];
           const [aId, bId] = sw.recipe;
@@ -1462,7 +1452,6 @@
           `;
           body.appendChild(div);
         }
-        // Base & Special balls
         for (const [id, bt] of Object.entries(NR.BALL_TYPES)) {
           const unlocked = !!this.save.discoveredBalls[id];
           const div = document.createElement('div');
@@ -1470,7 +1459,7 @@
           div.innerHTML = `
             <div class="codex-ic">${bt.icon}</div>
             <div class="codex-info">
-              <strong>${bt.name} <span class="tag-cyan">${unlocked ? '已解锁' : '未遇过'}</span></strong>
+              <strong>${bt.name} <span class="tag-cyan">${unlocked ? '已收录' : '未遇过'}</span></strong>
               <p>${bt.desc}</p>
             </div>
           `;
@@ -1492,7 +1481,7 @@
         }
       } else {
         if (this.save.history.length === 0) {
-          body.innerHTML = '<div class="empty-hint">暂无历史战绩，快开始第一局冲击高分吧！</div>';
+          body.innerHTML = '<div class="empty-hint">暂无战绩记录，快带领学生们出击第一局吧！</div>';
         } else {
           this.save.history.forEach((h, i) => {
             const row = document.createElement('div');
@@ -1500,9 +1489,9 @@
             row.innerHTML = `
               <div>
                 <strong>#${i + 1} ${h.launcher} ${h.victory ? '🏆' : ''}</strong>
-                <div style="font-size:10.5px;color:#8ea4cc">${h.date} · WAVE ${h.wave} · 连击 ${h.maxCombo}</div>
+                <div style="font-size:10.5px;color:#587299">${h.date} · WAVE ${h.wave} · 连击 ${h.maxCombo}</div>
               </div>
-              <strong class="gold" style="font-size:15px">${h.score.toLocaleString()}</strong>
+              <strong class="amber" style="font-size:15px">${h.score.toLocaleString()}</strong>
             `;
             body.appendChild(row);
           });
@@ -1530,7 +1519,7 @@
       clearTimeout(this.bossBannerTimer);
       this.bossBannerTimer = setTimeout(() => {
         this.dom.bossBanner.classList.add('hidden');
-      }, 3100);
+      }, 3200);
     }
 
     syncComboOverlay() {
@@ -1538,14 +1527,14 @@
       if (s.combo >= 3) {
         this.dom.comboBanner.classList.remove('hidden');
         this.dom.comboCount.textContent = s.combo;
-        const scale = Math.min(1.25, 1 + Math.min(25, s.combo) * 0.008);
+        const scale = Math.min(1.24, 1 + Math.min(25, s.combo) * 0.008);
         this.dom.comboBanner.style.transform = `scale(${scale})`;
       }
     }
 
     syncUltimateButton() {
       const s = this.state;
-      const lc = NR.LAUNCHERS.find((l) => l.id === s.launcherId) || NR.LAUNCHERS[0];
+      const lc = this.getActiveStudent();
       const pct = Math.min(100, Math.round((s.ultEnergy / s.ultMax) * 100));
       const ready = pct >= 100 && (s.phase === 'aiming' || s.phase === 'shooting');
 
@@ -1553,19 +1542,19 @@
       this.dom.ultIcon.textContent = lc.ultIcon;
       this.dom.ultName.textContent = lc.ultName;
       this.dom.ultStatus.textContent = ready
-        ? '⚡ 充能完毕！点击或按空格释放'
-        : `连击充能 ${pct}% (空格释放)`;
+        ? '✦ EX 就绪！点击或按空格发动特写！'
+        : `EX 充能 ${pct}% (按空格释放)`;
       this.dom.btnUltimate.disabled = !ready;
       this.dom.btnUltimate.classList.toggle('ready', ready);
     }
 
     syncHud() {
       const s = this.state;
-      const lc = NR.LAUNCHERS.find((l) => l.id === s.launcherId) || NR.LAUNCHERS[0];
+      const lc = this.getActiveStudent();
       const waveLabel = s.endless ? `${s.wave} ∞` : `${s.wave} / ${NR.BOARD.MAX_WAVE_CAMPAIGN}`;
       const totalBalls = s.getTotalBallCount();
 
-      this.dom.hudLauncherTag.textContent = lc.name;
+      this.syncStudentVisuals();
       this.dom.hudWave.textContent = waveLabel;
       this.dom.hudScore.textContent = s.score.toLocaleString();
       this.dom.hudMaxCombo.textContent = s.maxCombo;
@@ -1575,7 +1564,6 @@
       this.dom.mobScore.textContent = s.score.toLocaleString();
       this.dom.mobBalls.textContent = totalBalls;
 
-      // HP & XP Bars
       const hpPct = Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100));
       this.dom.hudHpText.textContent = `${Math.round(s.hp)} / ${s.maxHp}`;
       this.dom.hudHpFill.style.width = `${hpPct}%`;
@@ -1595,7 +1583,7 @@
         pill.className = 'ball-pill' + (def.isSuper ? ' super-pill' : '');
         pill.title = def.desc;
         pill.innerHTML = `
-          <span class="ball-dot" style="background:${def.color};box-shadow:0 0 8px ${def.glow || def.color}"></span>
+          <span class="ball-dot" style="background:${def.color}"></span>
           <span>${def.name} ×${entry.count}</span>
           ${entry.level > 1 ? `<span class="ball-lvl">Lv.${entry.level}</span>` : ''}
         `;
@@ -1605,14 +1593,13 @@
       // Super-Weapon Recipe Tracker
       const recEl = this.dom.hudRecipes;
       recEl.innerHTML = '';
-      const statuses = NR.Roguelike.getSuperWeaponStatuses(s.inventory);
-      for (const st of statuses) {
+      for (const st of NR.Roguelike.getSuperWeaponStatuses(s.inventory)) {
         const row = document.createElement('div');
         row.className = 'recipe-row' + (st.forged ? ' forged' : st.ready ? ' ready' : '');
         const stateTag = st.forged
-          ? '<span class="lime">已觉醒 ✓</span>'
+          ? '<span class="mint">已觉醒 ✓</span>'
           : st.ready
-            ? '<span class="gold">升级可融合!</span>'
+            ? '<span class="amber">升级可融合!</span>'
             : '<span class="hint-text">未合成</span>';
         row.innerHTML = `
           <div class="recipe-top">
@@ -1633,7 +1620,7 @@
       this.dom.hudRelicCount.textContent = relIds.length;
       const relEl = this.dom.hudRelicList;
       if (relIds.length === 0) {
-        relEl.innerHTML = '<div class="empty-hint">升级或击败 Boss 获得全局遗物被动</div>';
+        relEl.innerHTML = '<div class="empty-hint">升级或通关总力战 Boss 获取学园饰品</div>';
       } else {
         relEl.innerHTML = '';
         for (const id of relIds) {
@@ -1656,7 +1643,7 @@
     }
 
     /* ======================================================================
-       MAIN REQUESTANIMATIONFRAME LOOP
+       MAIN LOOP
        ====================================================================== */
     loop(ts) {
       const rawDt = Math.min(0.05, Math.max(0.001, (ts - this.lastTimestamp) / 1000));
@@ -1679,12 +1666,10 @@
         return;
       }
 
-      // Update bricks, pickups, portals animations
       for (const b of s.bricks) if (!b.dead) b.update(dt);
       for (const p of s.pickups) if (!p.collected) p.update(dt);
       for (const pt of s.portals) pt.update(dt);
 
-      // Update visual FX & Blackhole/Supernova periodic ticks
       s.fx.update(
         dt,
         (bh) => {
@@ -1692,7 +1677,7 @@
             if (br.dead) continue;
             if (Math.hypot(br.cx - bh.x, br.cy - bh.y) <= bh.radius + br.w * 0.4) {
               this.applyDamage(br, bh.damagePerTick, {
-                color: bh.isSupernova ? '#ffd53d' : '#c47dff',
+                color: bh.isSupernova ? '#ff5294' : '#7c3aed',
                 bypassShield: true,
                 silentText: true
               });
@@ -1700,25 +1685,22 @@
           }
         },
         (bh) => {
-          // Supernova collapse detonation!
-          this.triggerExplosion(bh.x, bh.y, 165, this.getEffectiveBaseDamage() * 4.5, '#ffd53d', true);
+          this.triggerExplosion(bh.x, bh.y, 165, this.getEffectiveBaseDamage() * 4.5, '#ffbe2e', true);
         }
       );
 
       if (s.phase !== 'shooting') return;
 
-      // Auto speed-up after 8.5s at 1x so marathon ceiling bounces feel awesome!
       s.volleyTime += dt;
       if (s.volleyTime > 8.5 && s.speedMult === 1 && !s.autoSpedUp) {
         s.autoSpedUp = true;
         s.speedMult = 2;
         this.dom.hudSpeed.textContent = '2x';
-        this.showToast('⏩ 超长连弹！已自动切换至 2x 倍速');
+        this.showToast('⏩ 超长连弹！已自动切换至 2x 作战倍速');
       }
 
       const simDt = dt * s.speedMult;
 
-      // Sequential firing from volley queue
       if (s.volleyQueue.length > 0) {
         s.fireTimer -= simDt;
         while (s.fireTimer <= 0 && s.volleyQueue.length > 0) {
@@ -1727,12 +1709,11 @@
         }
       }
 
-      // Step all active balls
       const callbacks = {
         onWall: (ball, side) => {
           NR.Audio.playWall();
           if (side === 'top' && s.inventory.relics.ceiling_king) {
-            s.fx.spawnParticles(ball.x, NR.BOARD.TOP_PAD + 4, '#ffd53d', 4, 110);
+            s.fx.spawnParticles(ball.x, NR.BOARD.TOP_PAD + 4, '#ffbe2e', 4, 110);
           }
         },
         onPickup: (pickup) => {
@@ -1740,27 +1721,26 @@
           if (pickup.kind === 'add_ball') {
             s.inventory.balls.normal = s.inventory.balls.normal || { count: 0, level: 1 };
             s.inventory.balls.normal.count += 1;
-            s.fx.spawnText(pickup.x, pickup.y, '+1 弹珠', '#00f0ff', 13);
-            s.fx.spawnParticles(pickup.x, pickup.y, '#00f0ff', 10, 150);
+            s.fx.spawnText(pickup.x, pickup.y, '+1 魔弹', '#1296f5', 13);
+            s.fx.spawnParticles(pickup.x, pickup.y, '#1ea7ff', 10, 150);
           } else if (pickup.kind === 'heal') {
             this.healPlayer(20);
-            s.fx.spawnParticles(pickup.x, pickup.y, '#39ff7a', 12, 150);
+            s.fx.spawnParticles(pickup.x, pickup.y, '#12b886', 12, 150);
           } else if (pickup.kind === 'energy') {
             this.gainUltEnergy(s.ultMax * 0.4);
-            s.fx.spawnText(pickup.x, pickup.y, '+40% 能量', '#ffd53d', 13);
-            s.fx.spawnParticles(pickup.x, pickup.y, '#ffd53d', 12, 150);
+            s.fx.spawnText(pickup.x, pickup.y, '+40% EX', '#f59e0b', 13);
+            s.fx.spawnParticles(pickup.x, pickup.y, '#ffbe2e', 12, 150);
           }
           this.syncHud();
         },
-        onPortal: (portal, ball) => {
+        onPortal: (portal) => {
           NR.Audio.playPortal();
-          s.fx.spawnRing(portal.entryX, portal.entryY, 34, '#00f0ff', 0.25, 3);
-          s.fx.spawnRing(portal.exitX, portal.exitY, 38, '#ff2a85', 0.28, 3);
-          s.fx.spawnParticles(portal.exitX, portal.exitY, '#ff2a85', 8, 160);
+          s.fx.spawnRing(portal.entryX, portal.entryY, 34, '#189eff', 0.25, 3);
+          s.fx.spawnRing(portal.exitX, portal.exitY, 38, '#ff5692', 0.28, 3);
+          s.fx.spawnParticles(portal.exitX, portal.exitY, '#ff66a8', 8, 160);
         },
         onBrickHit: (ball, brick, hit) => this.handleBrickHit(ball, brick, hit),
         onLand: (ball) => {
-          // Only primary (non-clone) ball landing sets next turn launch X
           if (!s.firstLanded && !ball.isClone) {
             s.firstLanded = true;
             s.nextLaunchX = ball.x;
@@ -1768,29 +1748,23 @@
         }
       };
 
-      // Run in fixed chunks when speedMult > 1 so collision precision stays 100% identical
       const chunks = s.speedMult;
       const chunkDt = simDt / chunks;
       for (let c = 0; c < chunks; c++) {
         for (let i = 0; i < s.balls.length; i++) {
           const b = s.balls[i];
-          if (!b.dead) {
-            NR.Physics.stepBall(b, chunkDt, s, callbacks);
-          }
+          if (!b.dead) NR.Physics.stepBall(b, chunkDt, s, callbacks);
         }
       }
 
-      // Prune landed balls
       s.balls = s.balls.filter((b) => !b.dead);
 
-      // Update live score & XP smoothly while shooting
       this.dom.hudScore.textContent = s.score.toLocaleString();
       this.dom.mobScore.textContent = s.score.toLocaleString();
       this.dom.hudMaxCombo.textContent = s.maxCombo;
       this.dom.hudXpText.textContent = `${Math.round(s.xp)} / ${s.xpNext}`;
       this.dom.hudXpFill.style.width = `${Math.min(100, (s.xp / s.xpNext) * 100)}%`;
 
-      // Finish volley once queue is empty & all balls landed
       if (s.volleyQueue.length === 0 && s.balls.length === 0) {
         this.onVolleyFinished();
       }

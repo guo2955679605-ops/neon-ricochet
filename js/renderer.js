@@ -1,5 +1,7 @@
 /* ==========================================================================
-   NEON RICOCHET: OVERDRIVE — Cyberpunk Neon Canvas Renderer
+   BLUE RICOCHET: SCHALE BOUNCE! — Blue Archive Sunlit Sky Canvas Renderer
+   Expressive Q-Bounce Anime Slimes (>_<), Custom Boss Portraits,
+   Halo Student Avatar Turret, Drifting Sakura Petals & Rainbow Magic FX!
    ========================================================================== */
 (function () {
   const NR = (window.NR = window.NR || {});
@@ -11,20 +13,20 @@
     return String(Math.max(1, Math.round(val)));
   }
 
-  function hpToColor(hp, kind) {
-    if (kind === 'barrel') return { fill: '#ff521b', glow: '#ff902b', bg: 'rgba(255, 70, 20, 0.24)' };
-    if (kind === 'healer') return { fill: '#2eff86', glow: '#00d964', bg: 'rgba(46, 255, 134, 0.18)' };
-    if (kind === 'splitter') return { fill: '#b8ff2b', glow: '#75e600', bg: 'rgba(184, 255, 43, 0.18)' };
-    if (kind === 'shield') return { fill: '#3aa0ff', glow: '#00e5ff', bg: 'rgba(58, 160, 255, 0.2)' };
-    if (kind === 'triangle') return { fill: '#ffd53d', glow: '#ffae00', bg: 'rgba(255, 213, 61, 0.18)' };
+  // Soft pastel candy jelly palette with crisp dark-navy anime outlines
+  function slimePalette(hp, kind) {
+    if (kind === 'barrel') return { body: '#ff708d', hi: '#ffc2d1', stroke: '#7a1c38', blush: '#ff2b5e' };
+    if (kind === 'healer') return { body: '#7ff0b3', hi: '#d6ffea', stroke: '#155e43', blush: '#ff7aa8' };
+    if (kind === 'splitter') return { body: '#c4f067', hi: '#eeffbd', stroke: '#3d5e14', blush: '#ff82a9' };
+    if (kind === 'shield') return { body: '#6dc4ff', hi: '#d4f0ff', stroke: '#184478', blush: '#ff8ab5' };
+    if (kind === 'triangle') return { body: '#ffe169', hi: '#fff6c2', stroke: '#6e4c0c', blush: '#ff82a9' };
 
-    // Standard HP tier neon ramp
-    if (hp < 60) return { fill: '#00f0ff', glow: '#00aaff', bg: 'rgba(0, 240, 255, 0.16)' };
-    if (hp < 180) return { fill: '#39ff7a', glow: '#00cc55', bg: 'rgba(57, 255, 122, 0.16)' };
-    if (hp < 450) return { fill: '#ffd53d', glow: '#ff9900', bg: 'rgba(255, 213, 61, 0.17)' };
-    if (hp < 1100) return { fill: '#ff7b29', glow: '#ff3c00', bg: 'rgba(255, 123, 41, 0.19)' };
-    if (hp < 2600) return { fill: '#ff2a85', glow: '#ff0062', bg: 'rgba(255, 42, 133, 0.2)' };
-    return { fill: '#c466ff', glow: '#9d2bff', bg: 'rgba(196, 102, 255, 0.22)' };
+    if (hp < 60) return { body: '#7ee3ff', hi: '#d9f8ff', stroke: '#1c4d7a', blush: '#ff8ab5' };
+    if (hp < 180) return { body: '#7eedb4', hi: '#d8ffeb', stroke: '#1b5c44', blush: '#ff82a9' };
+    if (hp < 450) return { body: '#ffe06b', hi: '#fff5c2', stroke: '#6b4d0e', blush: '#ff7b9c' };
+    if (hp < 1100) return { body: '#ffae73', hi: '#ffe3cc', stroke: '#733412', blush: '#ff5c8a' };
+    if (hp < 2600) return { body: '#ff85b3', hi: '#ffd6e7', stroke: '#751c44', blush: '#ff427b' };
+    return { body: '#c599ff', hi: '#eee0ff', stroke: '#452075', blush: '#ff7eb3' };
   }
 
   function drawRoundRect(ctx, x, y, w, h, r) {
@@ -42,12 +44,64 @@
     ctx.closePath();
   }
 
+  function drawFourPointStar(ctx, x, y, r, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.quadraticCurveTo(x, y, x, y + r);
+    ctx.quadraticCurveTo(x, y, x - r, y);
+    ctx.quadraticCurveTo(x, y, x, y - r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   class Renderer {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.time = 0;
+      this.images = {};
+      this.petals = [];
+      this.initAmbientPetals();
+      this.preloadAssets();
       this.resize();
+    }
+
+    initAmbientPetals() {
+      const B = NR.BOARD;
+      for (let i = 0; i < 16; i++) {
+        this.petals.push({
+          x: Math.random() * B.WIDTH,
+          y: Math.random() * B.HEIGHT,
+          size: 3.5 + Math.random() * 4,
+          vx: -10 - Math.random() * 14,
+          vy: 14 + Math.random() * 18,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 2.2,
+          isStar: i % 3 === 0
+        });
+      }
+    }
+
+    preloadAssets() {
+      const urls = new Set();
+      for (const lc of NR.LAUNCHERS) if (lc.portrait) urls.add(lc.portrait);
+      for (const bk of Object.keys(NR.BOSSES)) if (NR.BOSSES[bk].img) urls.add(NR.BOSSES[bk].img);
+      for (const url of urls) {
+        const img = new Image();
+        img.src = url;
+        this.images[url] = img;
+      }
+    }
+
+    getLoadedImage(url) {
+      if (!url) return null;
+      const img = this.images[url];
+      if (img && img.complete && img.naturalWidth > 0) return img;
+      return null;
     }
 
     resize() {
@@ -63,77 +117,85 @@
       const ctx = this.ctx;
       const B = NR.BOARD;
 
+      // Drift ambient sakura petals & sky sparkles
+      for (const p of this.petals) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vrot * dt;
+        if (p.y > B.HEIGHT + 12) { p.y = -10; p.x = Math.random() * B.WIDTH; }
+        if (p.x < -12) p.x = B.WIDTH + 10;
+      }
+
       ctx.save();
 
-      // Screen shake
       if (state.shake > 0.2) {
-        const sx = (Math.random() - 0.5) * state.shake * 2;
-        const sy = (Math.random() - 0.5) * state.shake * 2;
+        const sx = (Math.random() - 0.5) * state.shake * 1.8;
+        const sy = (Math.random() - 0.5) * state.shake * 1.8;
         ctx.translate(sx, sy);
       }
 
-      // 1. Background & Cyber Arena Walls
+      // 1. Bright Sunlit Blue Archive Sky Arena + Sakura Petals
       this.drawArena(ctx, state);
 
-      // 2. Active Blackhole Gravity Fields (under bricks/balls)
+      // 2. Active Pastel Galaxy Blackholes
       this.drawBlackholes(ctx, state.fx.blackholes);
 
-      // 3. Wormhole Portals
+      // 3. Starry Halo Portals
       this.drawPortals(ctx, state.portals);
 
-      // 4. Pickups
+      // 4. Cute Star/Heart Pickups
       this.drawPickups(ctx, state.pickups);
 
-      // 5. Bricks & Bosses
+      // 5. Adorable Q-Bounce Slime Enemies & Bosses
       for (let i = 0; i < state.bricks.length; i++) {
         const b = state.bricks[i];
         if (!b.dead) this.drawBrick(ctx, b);
       }
 
-      // 6. Lasers, Lightning & Shockwave Rings
+      // 6. Rainbow Lasers, Sparkly Lightning & Shockwaves
       this.drawLasers(ctx, state.fx.lasers);
       this.drawLightnings(ctx, state.fx.lightnings);
       this.drawRings(ctx, state.fx.rings);
 
-      // 7. Aiming Trajectory Preview (only while aiming)
+      // 7. Sparkling Aiming Trajectory Preview
       if (state.phase === 'aiming' && state.aim.active) {
         this.drawAimGuide(ctx, state);
       }
 
-      // 8. Launcher Turret & Next-Turn Landing Marker
+      // 8. Student Portrait Avatar Launcher + Floating Halo
       this.drawLauncher(ctx, state);
 
-      // 9. Flying Balls + Comet Trails
+      // 9. Magic Balls + Twinkle Comet Trails
       for (let i = 0; i < state.balls.length; i++) {
         const ball = state.balls[i];
         if (!ball.dead) this.drawBall(ctx, ball);
       }
 
-      // 10. Particles & Floating Damage Numbers
+      // 10. Candy Particles & Outlined Floating Numbers
       this.drawParticles(ctx, state.fx.particles);
       this.drawTexts(ctx, state.fx.texts);
 
-      // 11. Active Boss Top HP Bar
+      // 11. Total Assault Top Boss Bar
       const activeBoss = state.bricks.find((b) => !b.dead && b.kind === 'boss');
       if (activeBoss) {
         this.drawBossHudBar(ctx, activeBoss);
       }
 
-      // 12. Red damage flash vignette
+      // 12. Soft rose flash on barrier hit
       if (state.damageFlash > 0) {
-        ctx.fillStyle = `rgba(255, 25, 70, ${state.damageFlash * 0.35})`;
+        ctx.fillStyle = `rgba(255, 76, 136, ${state.damageFlash * 0.28})`;
         ctx.fillRect(0, 0, B.WIDTH, B.HEIGHT);
       }
 
-      // Freeze-descent cyan frost overlay if Singularity Ultimate froze next push
+      // Freeze-descent frost border
       if (state.freezeNextDescent) {
-        ctx.strokeStyle = 'rgba(130, 240, 255, 0.7)';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(28, 198, 238, 0.85)';
+        ctx.lineWidth = 4;
         ctx.strokeRect(B.WALL_PAD + 2, B.TOP_PAD + 2, B.WIDTH - B.WALL_PAD * 2 - 4, B.DANGER_Y - B.TOP_PAD - 4);
-        ctx.fillStyle = '#7cf7ff';
-        ctx.font = 'bold 11px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#0e78b8';
+        ctx.font = '900 11.5px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('❄ 引力冻结生效：本回合方块不下压 ❄', B.WIDTH / 2, B.DANGER_Y - 8);
+        ctx.fillText('❄ 甜蜜引力冻结中：本回合萌怪不下压 ❄', B.WIDTH / 2, B.DANGER_Y - 8);
       }
 
       ctx.restore();
@@ -142,16 +204,30 @@
     drawArena(ctx, state) {
       const B = NR.BOARD;
 
-      // Deep cyber space fill
+      // Sunlit Pastel Sky-Blue Academy Gradient
       const grad = ctx.createLinearGradient(0, 0, 0, B.HEIGHT);
-      grad.addColorStop(0, '#091026');
-      grad.addColorStop(0.55, '#060a18');
-      grad.addColorStop(1, '#080c1d');
+      grad.addColorStop(0, '#cdecff');
+      grad.addColorStop(0.42, '#eaf7ff');
+      grad.addColorStop(0.82, '#f8fcff');
+      grad.addColorStop(1, '#fff3f9');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, B.WIDTH, B.HEIGHT);
 
-      // Faint grid cells
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.05)';
+      // Decorative faint giant Halo watermark in sky center (pure Blue Archive aesthetic!)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(B.WIDTH / 2, 240, 128, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(B.WIDTH / 2, 240, 108, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp light tactical grid
+      ctx.strokeStyle = 'rgba(26, 148, 240, 0.09)';
       ctx.lineWidth = 1;
       for (let c = 0; c <= B.COLS; c++) {
         const x = B.WALL_PAD + c * B.CELL_W;
@@ -168,54 +244,197 @@
         ctx.stroke();
       }
 
-      // Row 0 Ceiling Bounce Corridor highlight
-      ctx.fillStyle = 'rgba(0, 240, 255, 0.035)';
-      ctx.fillRect(B.WALL_PAD, B.TOP_PAD, B.WIDTH - B.WALL_PAD * 2, B.CELL_H);
-      ctx.fillStyle = 'rgba(0, 240, 255, 0.22)';
-      ctx.font = '700 9.5px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('▲ CEILING BOUNCE CORRIDOR · 顶缝连弹走廊 ▲', B.WIDTH / 2, B.TOP_PAD + 15);
+      // Drifting sakura petals & sky sparkles
+      for (const p of this.petals) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        if (p.isStar) {
+          drawFourPointStar(ctx, 0, 0, p.size * 1.15, 'rgba(255, 255, 255, 0.92)');
+        } else {
+          ctx.fillStyle = 'rgba(255, 160, 200, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
 
-      // Neon Playfield Side & Top Borders
-      ctx.save();
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
-      ctx.lineWidth = 2;
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 10;
+      // Row 0 Sky Bounce Corridor cloud-tint strip
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.fillRect(B.WALL_PAD, B.TOP_PAD, B.WIDTH - B.WALL_PAD * 2, B.CELL_H);
+      ctx.fillStyle = 'rgba(18, 130, 224, 0.55)';
+      ctx.font = '800 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('▲ 制空连弹走廊 · SKY BOUNCE CORRIDOR ▲', B.WIDTH / 2, B.TOP_PAD + 15);
+
+      // Clean white & sky-blue academy playfield frame
+      ctx.strokeStyle = '#6ec2ff';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(B.WALL_PAD, B.LAUNCH_Y + 12);
       ctx.lineTo(B.WALL_PAD, B.TOP_PAD);
       ctx.lineTo(B.WIDTH - B.WALL_PAD, B.TOP_PAD);
       ctx.lineTo(B.WIDTH - B.WALL_PAD, B.LAUNCH_Y + 12);
       ctx.stroke();
-      ctx.restore();
 
-      // Danger Floor Laser Line (Row 9 bottom)
-      const dangerPulse = 0.45 + 0.35 * Math.sin(this.time * 5);
+      // Danger Floor Caution Ribbon (Row 9 bottom)
       const hasDangerBrick = state.bricks.some((b) => !b.dead && b.row + b.hCells >= B.ROWS);
       ctx.save();
-      ctx.strokeStyle = hasDangerBrick
-        ? `rgba(255, 42, 100, ${0.7 + dangerPulse * 0.3})`
-        : 'rgba(255, 42, 100, 0.35)';
-      ctx.lineWidth = hasDangerBrick ? 2.5 : 1.5;
+      ctx.strokeStyle = hasDangerBrick ? '#ff3377' : 'rgba(255, 92, 147, 0.55)';
+      ctx.lineWidth = hasDangerBrick ? 3 : 2;
       ctx.setLineDash([8, 6]);
-      if (hasDangerBrick) {
-        ctx.shadowColor = '#ff2a6d';
-        ctx.shadowBlur = 12;
-      }
       ctx.beginPath();
       ctx.moveTo(B.WALL_PAD + 2, B.DANGER_Y);
       ctx.lineTo(B.WIDTH - B.WALL_PAD - 2, B.DANGER_Y);
       ctx.stroke();
       ctx.restore();
 
-      // Floor launch baseline
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
-      ctx.lineWidth = 1;
+      // Launch floor line
+      ctx.strokeStyle = 'rgba(26, 148, 240, 0.22)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(B.WALL_PAD, B.LAUNCH_Y);
       ctx.lineTo(B.WIDTH - B.WALL_PAD, B.LAUNCH_Y);
       ctx.stroke();
+    }
+
+    /* Draw expressive anime kawaii face on slimes! */
+    drawCuteFace(ctx, cx, cy, b, pal, scale = 1.0) {
+      const isHit = b.hitFlash > 0.08;
+      const isDanger = b.row + b.hCells >= NR.BOARD.ROWS;
+      const isBarrel = b.kind === 'barrel';
+      const blinkCycle = (this.time + b.id * 0.73) % 3.8;
+      const isBlinking = !isHit && !isDanger && !isBarrel && blinkCycle > 3.65;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // Rosy oval blush cheeks
+      ctx.fillStyle = pal.blush;
+      ctx.globalAlpha = isHit ? 0.8 : 0.55;
+      ctx.beginPath();
+      ctx.ellipse(-11, 3, 4.2, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(11, 3, 4.2, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = pal.stroke;
+      ctx.fillStyle = pal.stroke;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (isHit) {
+        // Hilarious dizzy "> <" anime hit reaction face!
+        ctx.lineWidth = 2.1;
+        // Left >
+        ctx.beginPath();
+        ctx.moveTo(-11, -5);
+        ctx.lineTo(-6, -2);
+        ctx.lineTo(-11, 1);
+        // Right <
+        ctx.moveTo(11, -5);
+        ctx.lineTo(6, -2);
+        ctx.lineTo(11, 1);
+        ctx.stroke();
+
+        // Cute wavy ouch mouth
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(0, 4.5, 2.6, Math.PI, 0);
+        ctx.stroke();
+      } else if (isBarrel) {
+        // Puffed angry cute puffer-bomb face >皿<
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-11, -6);
+        ctx.lineTo(-5, -3);
+        ctx.moveTo(11, -6);
+        ctx.lineTo(5, -3);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(-7.5, -1, 2.5, 0, Math.PI * 2);
+        ctx.arc(7.5, -1, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cute tiny puffed mouth
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 4, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (isDanger) {
+        // Panicked O_O eyes + blue anime sweat drop!
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(-7.5, -2.5, 4.2, 0, Math.PI * 2);
+        ctx.arc(7.5, -2.5, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = pal.stroke;
+        ctx.beginPath();
+        ctx.arc(-7.5, -2.5, 1.8, 0, Math.PI * 2);
+        ctx.arc(7.5, -2.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Blue anime sweat drop
+        ctx.fillStyle = '#3bc4ff';
+        ctx.beginPath();
+        ctx.moveTo(15, -12);
+        ctx.quadraticCurveTo(18.5, -6, 15, -5);
+        ctx.quadraticCurveTo(11.5, -6, 15, -12);
+        ctx.fill();
+
+        // Worried little O mouth
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 2.3, 2.8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isBlinking) {
+        // Happy curved "^ ^" blink
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(-7.5, -1.5, 3.2, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(7.5, -1.5, 3.2, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+
+        // Cute cat "w" mouth
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(-2.2, 2.8, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(2.2, 2.8, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+      } else {
+        // Sparkling anime round eyes with white star shine!
+        ctx.fillStyle = pal.stroke;
+        ctx.beginPath();
+        ctx.arc(-7.5, -2.5, 3.5, 0, Math.PI * 2);
+        ctx.arc(7.5, -2.5, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // White sparkling eye highlights
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-8.6, -3.7, 1.4, 0, Math.PI * 2);
+        ctx.arc(6.4, -3.7, 1.4, 0, Math.PI * 2);
+        ctx.arc(-6.3, -1.2, 0.7, 0, Math.PI * 2);
+        ctx.arc(8.7, -1.2, 0.7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cute little cat smile (・ω・)
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(-2.1, 2.6, 2.1, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.arc(2.1, 2.6, 2.1, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.stroke();
+      }
+
+      ctx.restore();
     }
 
     drawBrick(ctx, b) {
@@ -223,13 +442,22 @@
 
       const cx = b.cx;
       const cy = b.cy;
-      if (b.hitScale > 1.001) {
-        ctx.translate(cx, cy);
-        ctx.scale(b.hitScale, b.hitScale);
-        ctx.translate(-cx, -cy);
-      }
-
       const dangerRow = b.row + b.hCells >= NR.BOARD.ROWS;
+
+      // Continuous jelly breathing + hit squash-and-stretch!
+      const breath = Math.sin(this.time * 4.2 + b.id) * 0.025;
+      let sx = 1 + breath;
+      let sy = 1 - breath;
+      if (b.hitFlash > 0.05) {
+        sx += b.hitFlash * 0.13;
+        sy -= b.hitFlash * 0.11;
+      }
+      if (dangerRow && b.kind !== 'boss') {
+        ctx.translate(Math.sin(this.time * 28 + b.id) * 1.3, 0);
+      }
+      ctx.translate(cx, cy);
+      ctx.scale(sx, sy);
+      ctx.translate(-cx, -cy);
 
       if (b.kind === 'boss') {
         this.drawBossBrick(ctx, b);
@@ -237,9 +465,9 @@
         return;
       }
 
-      const pal = hpToColor(b.hp, b.kind);
-      const borderCol = b.hitFlash > 0.1 ? '#ffffff' : dangerRow ? '#ff3355' : pal.fill;
+      const pal = slimePalette(b.hp, b.kind);
 
+      // 45° Triangle Onigiri / Prism Cat-Ear Monster
       if (b.kind === 'triangle') {
         const verts = NR.Physics.getTriangleVertices(b);
         ctx.beginPath();
@@ -248,205 +476,250 @@
         ctx.lineTo(verts[2].x, verts[2].y);
         ctx.closePath();
 
-        ctx.fillStyle = b.hitFlash > 0.1 ? 'rgba(255,255,255,0.45)' : pal.bg;
+        ctx.fillStyle = b.hitFlash > 0.15 ? '#ffffff' : pal.body;
         ctx.fill();
 
-        ctx.strokeStyle = borderCol;
-        ctx.lineWidth = 2;
-        ctx.shadowColor = pal.glow;
-        ctx.shadowBlur = 8;
+        ctx.strokeStyle = dangerRow ? '#ff2a6d' : pal.stroke;
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'round';
         ctx.stroke();
-        ctx.shadowBlur = 0;
 
-        // Triangle centroid HP label
         const tx = (verts[0].x + verts[1].x + verts[2].x) / 3;
         const ty = (verts[0].y + verts[1].y + verts[2].y) / 3;
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 13px "Segoe UI", sans-serif';
+        this.drawCuteFace(ctx, tx, ty - 5, b, pal, 0.56);
+
+        // Crisp HP number
+        ctx.font = '900 12px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(formatHp(b.hp), tx, ty + 1);
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText(formatHp(b.hp), tx, ty + 8);
+        ctx.fillStyle = pal.stroke;
+        ctx.fillText(formatHp(b.hp), tx, ty + 8);
+
         ctx.restore();
         return;
       }
 
-      // Rounded Rectangle Bricks (normal / shield / splitter / healer / barrel)
-      drawRoundRect(ctx, b.x, b.y, b.w, b.h, 8);
-      ctx.fillStyle = b.hitFlash > 0.1 ? 'rgba(255,255,255,0.42)' : pal.bg;
+      // Soft drop shadow beneath jelly slime
+      drawRoundRect(ctx, b.x + 1, b.y + 3, b.w, b.h, 13);
+      ctx.fillStyle = 'rgba(26, 65, 118, 0.13)';
       ctx.fill();
 
-      ctx.strokeStyle = borderCol;
-      ctx.lineWidth = b.kind === 'normal' ? 1.8 : 2.3;
-      ctx.shadowColor = dangerRow ? '#ff2a55' : pal.glow;
-      ctx.shadowBlur = b.hitFlash > 0.1 ? 14 : 7;
+      // Main Q-Bounce Rounded Slime Body
+      drawRoundRect(ctx, b.x, b.y, b.w, b.h, 13);
+      ctx.fillStyle = b.hitFlash > 0.18 ? '#ffffff' : pal.body;
+      ctx.fill();
+
+      // Glossy top candy highlight
+      drawRoundRect(ctx, b.x + 5, b.y + 3.5, b.w - 10, 9, 5);
+      ctx.fillStyle = pal.hi;
+      ctx.globalAlpha = 0.72;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Crisp Dark-Navy Anime Cel Outline
+      drawRoundRect(ctx, b.x, b.y, b.w, b.h, 13);
+      ctx.strokeStyle = dangerRow ? '#ff2667' : pal.stroke;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
-      ctx.shadowBlur = 0;
 
-      // Top inner bevel highlight
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      ctx.fillRect(b.x + 6, b.y + 3, b.w - 12, 3);
-
-      // Kind-specific visual signifiers
-      if (b.kind === 'barrel') {
-        // Hazard glow ring
-        const pulse = 0.55 + 0.45 * Math.sin(this.time * 8);
-        ctx.strokeStyle = `rgba(255, 213, 61, ${pulse})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 17, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('💥', cx, b.y + 12);
-      } else if (b.kind === 'healer') {
-        // Emerald cross badge
-        ctx.fillStyle = 'rgba(57, 255, 122, 0.25)';
-        ctx.fillRect(cx - 2.5, b.y + 5, 5, 11);
-        ctx.fillRect(cx - 5.5, b.y + 8, 11, 5);
-      } else if (b.kind === 'splitter') {
-        // Twin nuclei dots
-        ctx.fillStyle = '#d4ff66';
-        ctx.beginPath();
-        ctx.arc(cx - 8, b.y + 10, 3.2, 0, Math.PI * 2);
-        ctx.arc(cx + 8, b.y + 10, 3.2, 0, Math.PI * 2);
+      // Special Cute Accessories
+      if (b.kind === 'healer') {
+        // Cute nurse cap + floating golden halo!
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = 1.6;
+        drawRoundRect(ctx, cx - 10, b.y - 4, 20, 9, 3);
         ctx.fill();
-      } else if (b.kind === 'shield') {
-        // Thick glowing neon visor on BOTTOM edge indicating frontal shield!
-        ctx.save();
-        ctx.strokeStyle = '#aef6ff';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.shadowColor = '#00f0ff';
-        ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.moveTo(b.x + 6, b.y + b.h - 1);
-        ctx.lineTo(b.x + b.w - 6, b.y + b.h - 1);
         ctx.stroke();
+        ctx.fillStyle = '#ff5692';
+        ctx.fillRect(cx - 1.5, b.y - 2.5, 3, 6);
+        ctx.fillRect(cx - 3, b.y - 1, 6, 3);
+      } else if (b.kind === 'barrel') {
+        // Lit cartoon bomb star spark on top!
+        drawFourPointStar(ctx, cx, b.y - 2, 6 + Math.sin(this.time * 16) * 1.6, '#ffdb3b');
+      } else if (b.kind === 'splitter') {
+        // Cute cat ears on twin mochi!
+        ctx.fillStyle = pal.body;
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x + 7, b.y + 3);
+        ctx.lineTo(b.x + 12, b.y - 5);
+        ctx.lineTo(b.x + 18, b.y + 2);
+        ctx.moveTo(b.x + b.w - 7, b.y + 3);
+        ctx.lineTo(b.x + b.w - 12, b.y - 5);
+        ctx.lineTo(b.x + b.w - 18, b.y + 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (b.kind === 'shield') {
+        // Gleaming Sky-Blue Star-Biscuit Front Shield Bar!
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 7.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x + 6, b.y + b.h);
+        ctx.lineTo(b.x + b.w - 6, b.y + b.h);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#189eff';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(b.x + 6, b.y + b.h);
+        ctx.lineTo(b.x + b.w - 6, b.y + b.h);
+        ctx.stroke();
+        drawFourPointStar(ctx, cx, b.y + b.h, 5.5, '#ffdb3b');
         ctx.restore();
       }
 
-      // Fragile Frost Debuff Indicator
+      // Draw Live Expressive Kawaii Face!
+      this.drawCuteFace(ctx, cx, cy - 5, b, pal, 0.92);
+
+      // Frost Fragile Snowflake Rim
       if (b.fragileTurns > 0) {
-        ctx.strokeStyle = '#7cf7ff';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#14c8f0';
+        ctx.lineWidth = 2;
         ctx.setLineDash([4, 3]);
-        drawRoundRect(ctx, b.x - 1.5, b.y - 1.5, b.w + 3, b.h + 3, 9);
+        drawRoundRect(ctx, b.x - 2, b.y - 2, b.w + 4, b.h + 4, 14);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      // HP Number
-      ctx.fillStyle = '#ffffff';
-      ctx.font = b.hp >= 1000 ? '800 13.5px "Segoe UI", sans-serif' : '800 15px "Segoe UI", sans-serif';
+      // Crisp HP Pill at Bottom of Slime
+      const hpTxt = formatHp(b.hp);
+      ctx.font = b.hp >= 1000 ? '900 12px "Segoe UI", sans-serif' : '900 13.5px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const labelY = b.kind === 'normal' ? cy + 1 : cy + 5;
-      ctx.fillText(formatHp(b.hp), cx, labelY);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeText(hpTxt, cx, b.y + b.h - 10);
+      ctx.fillStyle = '#182b4d';
+      ctx.fillText(hpTxt, cx, b.y + b.h - 10);
 
       ctx.restore();
     }
 
     drawBossBrick(ctx, b) {
-      const meta = b.bossMeta || { color: '#ff2a85', accent: '#ffd53d', name: 'BOSS', hasFrontShield: false };
-      const pulse = 0.65 + 0.35 * Math.sin(this.time * 5);
+      const meta = b.bossMeta || { color: '#1ea7ff', accent: '#ffbe2e', name: 'BOSS', img: '' };
 
-      drawRoundRect(ctx, b.x, b.y, b.w, b.h, 12);
-      const grad = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
-      grad.addColorStop(0, 'rgba(30, 14, 52, 0.94)');
-      grad.addColorStop(1, 'rgba(55, 12, 42, 0.94)');
-      ctx.fillStyle = b.hitFlash > 0.1 ? 'rgba(255,255,255,0.45)' : grad;
+      // Outer shadow + crisp anime boss card frame
+      drawRoundRect(ctx, b.x + 2, b.y + 4, b.w, b.h, 16);
+      ctx.fillStyle = 'rgba(20, 60, 120, 0.18)';
       ctx.fill();
 
-      ctx.strokeStyle = b.hitFlash > 0.1 ? '#ffffff' : meta.color;
-      ctx.lineWidth = 3;
-      ctx.shadowColor = meta.color;
-      ctx.shadowBlur = 16 * pulse;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      drawRoundRect(ctx, b.x, b.y, b.w, b.h, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
 
-      // Inner tech core ring
-      ctx.strokeStyle = meta.accent;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(b.cx, b.cy, Math.min(b.w, b.h) * 0.28, this.time * 2, this.time * 2 + Math.PI * 1.45);
-      ctx.stroke();
-
-      // Front shield barrier if boss has frontal shield
-      if (meta.hasFrontShield) {
+      // Render custom generated cute Boss illustration cleanly clipped inside!
+      const bossImg = this.getLoadedImage(meta.img);
+      if (bossImg) {
         ctx.save();
-        ctx.strokeStyle = '#aef6ff';
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        ctx.shadowColor = '#00f0ff';
-        ctx.shadowBlur = 16;
-        ctx.beginPath();
-        ctx.moveTo(b.x + 12, b.y + b.h - 1);
-        ctx.lineTo(b.x + b.w - 12, b.y + b.h - 1);
-        ctx.stroke();
+        drawRoundRect(ctx, b.x + 3, b.y + 3, b.w - 6, b.h - 6, 13);
+        ctx.clip();
+        // Cover-fit square illustration smoothly inside boss box
+        const boxW = b.w - 6;
+        const boxH = b.h - 6;
+        const scale = Math.max(boxW / bossImg.naturalWidth, boxH / bossImg.naturalHeight);
+        const dw = bossImg.naturalWidth * scale;
+        const dh = bossImg.naturalHeight * scale;
+        ctx.drawImage(bossImg, b.cx - dw * 0.5, b.cy - dh * 0.5, dw, dh);
+
+        if (b.hitFlash > 0.12) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${b.hitFlash * 0.55})`;
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+        }
         ctx.restore();
       }
 
-      // Boss Name & HP
-      ctx.fillStyle = meta.accent;
-      ctx.font = '800 11px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`☠ ${meta.name}`, b.cx, b.y + 19);
+      // Glossy border frame
+      drawRoundRect(ctx, b.x, b.y, b.w, b.h, 16);
+      ctx.strokeStyle = b.hitFlash > 0.15 ? '#ffdb3b' : meta.color;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 22px "Segoe UI", sans-serif';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(formatHp(b.hp), b.cx, b.cy + 5);
+      // Front shield barrier on Boss if applicable
+      if (meta.hasFrontShield) {
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x + 14, b.y + b.h);
+        ctx.lineTo(b.x + b.w - 14, b.y + b.h);
+        ctx.stroke();
+        ctx.strokeStyle = '#189eff';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(b.x + 14, b.y + b.h);
+        ctx.lineTo(b.x + b.w - 14, b.y + b.h);
+        ctx.stroke();
+        drawFourPointStar(ctx, b.cx, b.y + b.h, 7, '#ffdb3b');
+        ctx.restore();
+      }
 
-      // Mini HP bar inside boss
-      const barW = b.w - 28;
-      const pct = Math.max(0, b.hp / b.maxHp);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-      ctx.fillRect(b.x + 14, b.y + b.h - 16, barW, 5);
-      ctx.fillStyle = meta.color;
-      ctx.fillRect(b.x + 14, b.y + b.h - 16, barW * pct, 5);
-    }
-
-    drawBossHudBar(ctx, boss) {
-      const B = NR.BOARD;
-      const meta = boss.bossMeta || { name: 'BOSS', color: '#ff2a85' };
-      const barW = B.WIDTH - 64;
-      const bx = 32;
-      const by = 22;
-      const pct = Math.max(0, boss.hp / boss.maxHp);
-
-      ctx.save();
-      drawRoundRect(ctx, bx - 6, by - 4, barW + 12, 26, 8);
-      ctx.fillStyle = 'rgba(10, 12, 28, 0.86)';
+      // Boss HP Pill Tag cleanly docked at bottom of boss portrait
+      const pillW = Math.min(b.w - 18, 86);
+      drawRoundRect(ctx, b.cx - pillW / 2, b.y + b.h - 24, pillW, 18, 9);
+      ctx.fillStyle = 'rgba(22, 40, 74, 0.88)';
       ctx.fill();
-      ctx.strokeStyle = meta.color;
+      ctx.strokeStyle = '#ffdb3b';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      ctx.fillStyle = '#ffd53d';
-      ctx.font = '800 10.5px "Segoe UI", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`BOSS · ${meta.name}`, bx + 2, by + 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 12.5px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(formatHp(b.hp), b.cx, b.y + b.h - 15);
+    }
 
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'right';
-      ctx.fillText(`${formatHp(boss.hp)} / ${formatHp(boss.maxHp)}`, bx + barW - 2, by + 6);
+    // Blue Archive "TOTAL ASSAULT" Boss Top Bar!
+    drawBossHudBar(ctx, boss) {
+      const B = NR.BOARD;
+      const meta = boss.bossMeta || { name: 'BOSS', color: '#ff5294' };
+      const barW = B.WIDTH - 52;
+      const bx = 26;
+      const by = 20;
+      const pct = Math.max(0, boss.hp / boss.maxHp);
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      ctx.fillRect(bx + 2, by + 12, barW - 4, 6);
+      ctx.save();
+      drawRoundRect(ctx, bx - 6, by - 4, barW + 12, 30, 10);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.fill();
+      ctx.strokeStyle = meta.color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
       ctx.fillStyle = meta.color;
-      ctx.shadowColor = meta.color;
-      ctx.shadowBlur = 8;
-      ctx.fillRect(bx + 2, by + 12, (barW - 4) * pct, 6);
+      ctx.font = '900 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`★ 总力战 · ${meta.name}`, bx + 2, by + 7);
+
+      ctx.fillStyle = '#1d3152';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${formatHp(boss.hp)} / ${formatHp(boss.maxHp)}`, bx + barW - 2, by + 7);
+
+      drawRoundRect(ctx, bx + 2, by + 14, barW - 4, 8, 4);
+      ctx.fillStyle = '#e5f0fb';
+      ctx.fill();
+
+      if (pct > 0) {
+        drawRoundRect(ctx, bx + 2, by + 14, Math.max(8, (barW - 4) * pct), 8, 4);
+        ctx.fillStyle = meta.color;
+        ctx.fill();
+      }
       ctx.restore();
     }
 
     drawPortals(ctx, portals) {
       for (const p of portals) {
-        // Subtle dashed energy tether linking entry -> ceiling exit
         ctx.save();
-        ctx.strokeStyle = 'rgba(182, 102, 255, 0.22)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.35)';
+        ctx.lineWidth = 2;
         ctx.setLineDash([5, 6]);
         ctx.beginPath();
         ctx.moveTo(p.entryX, p.entryY);
@@ -454,10 +727,8 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Entry Portal (Cyan-Blue)
-        this._drawPortalVortex(ctx, p.entryX, p.entryY, p.radius, p.angle, '#00f0ff', 'IN');
-        // Ceiling Exit Portal (Magenta-Gold)
-        this._drawPortalVortex(ctx, p.exitX, p.exitY, p.radius, -p.angle * 1.2, '#ff2a85', 'OUT');
+        this._drawPortalVortex(ctx, p.entryX, p.entryY, p.radius, p.angle, '#189eff', 'IN');
+        this._drawPortalVortex(ctx, p.exitX, p.exitY, p.radius, -p.angle * 1.2, '#ff5692', 'OUT');
         ctx.restore();
       }
     }
@@ -465,29 +736,25 @@
     _drawPortalVortex(ctx, x, y, r, angle, color, label) {
       ctx.save();
       ctx.translate(x, y);
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 14;
-
-      ctx.fillStyle = 'rgba(8, 12, 28, 0.78)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, r, angle, angle + Math.PI * 1.4);
+      ctx.arc(0, 0, r, angle, angle + Math.PI * 1.45);
       ctx.stroke();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ffdb3b';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.62, -angle * 1.4, -angle * 1.4 + Math.PI * 1.1);
+      ctx.arc(0, 0, r * 0.65, -angle * 1.4, -angle * 1.4 + Math.PI * 1.2);
       ctx.stroke();
 
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 9px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#1d3152';
+      ctx.font = '900 9.5px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, 0, 0.5);
@@ -500,33 +767,30 @@
         const bob = Math.sin(p.phase) * 3;
         const py = p.y + bob;
 
-        let color = '#00f0ff';
+        let color = '#1296f5';
+        let bg = '#e3f5ff';
         let label = '+1';
         if (p.kind === 'heal') {
-          color = '#39ff7a';
+          color = '#12b886';
+          bg = '#e6fcf5';
           label = '♥';
         } else if (p.kind === 'energy') {
-          color = '#ffd53d';
-          label = '⚡';
+          color = '#f59e0b';
+          bg = '#fff9db';
+          label = 'EX';
         }
 
         ctx.save();
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 14;
+        ctx.fillStyle = bg;
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(p.x, py, p.radius + Math.sin(p.phase * 1.5) * 1.8, 0, Math.PI * 2);
+        ctx.arc(p.x, py, p.radius + Math.sin(p.phase * 1.6) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(10, 18, 38, 0.85)';
-        ctx.beginPath();
-        ctx.arc(p.x, py, p.radius - 2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.shadowBlur = 0;
         ctx.fillStyle = color;
-        ctx.font = '900 11.5px "Segoe UI", sans-serif';
+        ctx.font = '900 11px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, p.x, py + 0.5);
@@ -536,33 +800,28 @@
 
     drawBlackholes(ctx, blackholes) {
       for (const bh of blackholes) {
-        const alpha = Math.min(1, bh.life / bh.maxLife + 0.2);
-        const col = bh.isSupernova ? '#ffd53d' : '#b666ff';
-        const inner = bh.isSupernova ? '#ff2a85' : '#6c1dff';
+        const alpha = Math.min(1, bh.life / bh.maxLife + 0.25);
+        const col = bh.isSupernova ? '#ff5294' : '#8b5cf6';
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(bh.x, bh.y);
 
         const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, bh.radius);
-        grad.addColorStop(0, 'rgba(8, 2, 20, 0.95)');
-        grad.addColorStop(0.35, bh.isSupernova ? 'rgba(255, 60, 120, 0.35)' : 'rgba(140, 40, 255, 0.32)');
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        grad.addColorStop(0, bh.isSupernova ? 'rgba(255, 82, 148, 0.72)' : 'rgba(124, 58, 237, 0.65)');
+        grad.addColorStop(0.5, bh.isSupernova ? 'rgba(255, 219, 59, 0.25)' : 'rgba(167, 139, 250, 0.22)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(0, 0, bh.radius, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = col;
-        ctx.lineWidth = bh.isSupernova ? 3 : 2;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(0, 0, bh.radius * 0.48, bh.angle, bh.angle + Math.PI * 1.35);
+        ctx.arc(0, 0, bh.radius * 0.45, bh.angle, bh.angle + Math.PI * 1.35);
         ctx.stroke();
 
-        ctx.strokeStyle = inner;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, bh.radius * 0.28, -bh.angle * 1.5, -bh.angle * 1.5 + Math.PI * 1.2);
-        ctx.stroke();
+        drawFourPointStar(ctx, 0, 0, 8, '#ffffff');
         ctx.restore();
       }
     }
@@ -570,10 +829,10 @@
     drawAimGuide(ctx, state) {
       if (state.aim.canceled) {
         ctx.save();
-        ctx.fillStyle = '#ff3355';
-        ctx.font = '800 13px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ff3377';
+        ctx.font = '900 13px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('松手取消瞄准', state.launchX, NR.BOARD.LAUNCH_Y - 26);
+        ctx.fillText('松手取消瞄准', state.launchX, NR.BOARD.LAUNCH_Y - 34);
         ctx.restore();
         return;
       }
@@ -590,14 +849,10 @@
       if (path.points.length < 2) return;
 
       ctx.save();
-      ctx.strokeStyle = state.inventory.relics.holo_sight
-        ? 'rgba(255, 213, 61, 0.85)'
-        : 'rgba(0, 240, 255, 0.78)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = state.inventory.relics.holo_sight ? '#f59e0b' : '#1296f5';
+      ctx.lineWidth = 2.8;
       ctx.setLineDash([7, 7]);
-      ctx.lineDashOffset = -this.time * 42;
-      ctx.shadowColor = state.inventory.relics.holo_sight ? '#ffd53d' : '#00f0ff';
-      ctx.shadowBlur = 10;
+      ctx.lineDashOffset = -this.time * 44;
 
       ctx.beginPath();
       ctx.moveTo(path.points[0].x, path.points[0].y);
@@ -607,109 +862,130 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Bounce reflection target rings
       for (const pt of path.bounces) {
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
+        drawFourPointStar(ctx, pt.x, pt.y, 7.5, state.inventory.relics.holo_sight ? '#ffbe2e' : '#ff5692');
       }
       ctx.restore();
     }
 
+    /* Student Anime Avatar + Floating Geometric Halo Launcher! */
     drawLauncher(ctx, state) {
       const B = NR.BOARD;
       const lx = state.launchX;
       const ly = B.LAUNCH_Y;
-      const launcherDef = NR.LAUNCHERS.find((l) => l.id === state.launcherId) || NR.LAUNCHERS[0];
+      const lc = NR.LAUNCHERS.find((l) => l.id === state.launcherId) || NR.LAUNCHERS[0];
 
-      // If shooting and first ball already landed, draw glowing next-launch marker
+      // Next-turn landing marker
       if (state.phase === 'shooting' && state.firstLanded) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(57, 255, 122, 0.75)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#12b886';
+        ctx.fillStyle = 'rgba(18, 184, 134, 0.14)';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(state.nextLaunchX, ly, 9, 0, Math.PI * 2);
+        ctx.arc(state.nextLaunchX, ly, 12, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#39ff7a';
-        ctx.font = '700 9px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#0e8f68';
+        ctx.font = '800 9.5px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('NEXT', state.nextLaunchX, ly + 22);
+        ctx.fillText('NEXT', state.nextLaunchX, ly + 25);
         ctx.restore();
       }
 
       ctx.save();
       ctx.translate(lx, ly);
 
-      // Rotating turret barrel
+      // Cute rotating star-pointer turret nozzle
       const aimAngle = state.phase === 'aiming' ? state.aim.angle : state.lastShotAngle;
       ctx.save();
       ctx.rotate(aimAngle);
-      ctx.fillStyle = launcherDef.color;
-      ctx.shadowColor = launcherDef.color;
-      ctx.shadowBlur = 12;
-      drawRoundRect(ctx, 2, -4.5, 18, 9, 3);
-      ctx.fill();
-      ctx.restore();
-
-      // Core orb base
-      ctx.fillStyle = '#0c1632';
-      ctx.strokeStyle = launcherDef.color;
-      ctx.lineWidth = 2.5;
-      ctx.shadowColor = launcherDef.color;
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = lc.color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      drawRoundRect(ctx, 10, -5, 16, 10, 5);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
 
-      // Inner bright dot
-      ctx.fillStyle = '#ffffff';
+      // Floating Blue Archive Geometric HALO hovering above student avatar!
+      const haloBob = Math.sin(this.time * 4.5) * 2;
+      ctx.save();
+      ctx.translate(0, -23 + haloBob);
+      ctx.strokeStyle = lc.haloColor || lc.color;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(0, 0, 15, 4.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
 
-      // Remaining ball counter below turret
+      // Circular Framed Anime Student Portrait Avatar!
+      const avatarR = 17;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, avatarR, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.clip();
+      const img = this.getLoadedImage(lc.portrait);
+      if (img) {
+        ctx.drawImage(img, -avatarR, -avatarR, avatarR * 2, avatarR * 2);
+      } else {
+        ctx.fillStyle = lc.color;
+        ctx.fillRect(-avatarR, -avatarR, avatarR * 2, avatarR * 2);
+      }
+      ctx.restore();
+
+      // Crisp white & signature color rim
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, avatarR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = lc.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, avatarR + 1, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Remaining volley count pill below student avatar
       const remain = state.phase === 'shooting' ? state.volleyQueue.length : state.getTotalBallCount();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#d8f4ff';
-      ctx.font = '800 12px "Segoe UI", sans-serif';
+      drawRoundRect(ctx, -18, 17, 36, 16, 8);
+      ctx.fillStyle = '#1d3152';
+      ctx.fill();
+      ctx.fillStyle = '#ffdb3b';
+      ctx.font = '900 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`×${remain}`, 0, 24);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`×${remain}`, 0, 25);
 
       ctx.restore();
     }
 
     drawBall(ctx, ball) {
       const def = NR.getBallDef(ball.type);
-      const col = ball.isElectricClone ? '#fff066' : ball.isPrismClone ? '#66fff5' : def.color;
+      const col = ball.isElectricClone ? '#ffb81c' : ball.isPrismClone ? '#26d0ff' : def.color;
       const glow = def.glow || col;
 
-      // Smooth tapering comet trail
+      // Pastel starlight comet trail
       if (ball.trail.length > 1) {
         ctx.save();
         for (let i = 0; i < ball.trail.length; i++) {
           const t = (i + 1) / (ball.trail.length + 1);
           const pt = ball.trail[i];
-          ctx.globalAlpha = t * 0.42;
+          ctx.globalAlpha = t * 0.45;
           ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, ball.radius * t * 0.9, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, ball.radius * t * 0.92, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
       }
 
       ctx.save();
-      ctx.shadowColor = glow;
-      ctx.shadowBlur = def.isSuper ? 18 : 10;
-
-      // Golden pulsing diamond halo for Super-Weapon balls
       if (def.isSuper) {
-        const pulseR = ball.radius + 3.5 + Math.sin(this.time * 12) * 1.2;
-        ctx.strokeStyle = '#ffd53d';
-        ctx.lineWidth = 2;
+        const pulseR = ball.radius + 3.8 + Math.sin(this.time * 12) * 1.2;
+        ctx.strokeStyle = '#ffb81c';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(ball.x, ball.y - pulseR);
         ctx.lineTo(ball.x + pulseR, ball.y);
@@ -720,9 +996,10 @@
       }
 
       if (ball.type === 'frost' || ball.isPrismClone) {
-        // Crisp ice-crystal diamond shape
-        const dr = ball.radius * 1.22;
+        const dr = ball.radius * 1.25;
         ctx.fillStyle = col;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(ball.x, ball.y - dr);
         ctx.lineTo(ball.x + dr, ball.y);
@@ -730,30 +1007,22 @@
         ctx.lineTo(ball.x - dr, ball.y);
         ctx.closePath();
         ctx.fill();
-      } else if (ball.type === 'blackhole') {
-        // Dark void center with glowing violet event horizon
-        ctx.fillStyle = '#0d0420';
-        ctx.strokeStyle = '#d48cff';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(ball.x, ball.y, ball.radius * 1.08, 0, Math.PI * 2);
-        ctx.fill();
         ctx.stroke();
       } else {
         ctx.fillStyle = col;
+        ctx.strokeStyle = '#1d3152';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(ball.x, ball.y, def.isSuper ? ball.radius * 1.12 : ball.radius, 0, Math.PI * 2);
+        ctx.arc(ball.x, ball.y, def.isSuper ? ball.radius * 1.15 : ball.radius, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
       }
 
-      // Crisp specular white center
-      if (ball.type !== 'blackhole') {
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(ball.x - 1.5, ball.y - 1.5, ball.radius * 0.36, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Crisp specular highlight
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ball.x - 1.8, ball.y - 1.8, ball.radius * 0.38, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -765,17 +1034,14 @@
         ctx.lineCap = 'round';
 
         ctx.strokeStyle = l.color;
-        ctx.lineWidth = l.width * (0.6 + a * 0.6);
-        ctx.shadowColor = l.color;
-        ctx.shadowBlur = 18;
+        ctx.lineWidth = l.width * (0.7 + a * 0.65);
         ctx.beginPath();
         ctx.moveTo(l.x1, l.y1);
         ctx.lineTo(l.x2, l.y2);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(2, l.width * 0.36 * a);
-        ctx.shadowBlur = 0;
+        ctx.lineWidth = Math.max(2.5, l.width * 0.42 * a);
         ctx.beginPath();
         ctx.moveTo(l.x1, l.y1);
         ctx.lineTo(l.x2, l.y2);
@@ -789,20 +1055,16 @@
         const a = Math.max(0, arc.life / arc.maxLife);
         ctx.save();
         ctx.globalAlpha = a;
-        ctx.strokeStyle = arc.color;
-        ctx.lineWidth = 2.6;
-        ctx.shadowColor = arc.color;
-        ctx.shadowBlur = 12;
+        ctx.strokeStyle = '#ffae00';
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
         ctx.moveTo(arc.pts[0].x, arc.pts[0].y);
-        for (let i = 1; i < arc.pts.length; i++) {
-          ctx.lineTo(arc.pts[i].x, arc.pts[i].y);
-        }
+        for (let i = 1; i < arc.pts.length; i++) ctx.lineTo(arc.pts[i].x, arc.pts[i].y);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.shadowBlur = 0;
+        ctx.lineWidth = 1.6;
         ctx.stroke();
         ctx.restore();
       }
@@ -814,9 +1076,7 @@
         ctx.save();
         ctx.globalAlpha = a;
         ctx.strokeStyle = r.color;
-        ctx.lineWidth = r.lineWidth * a;
-        ctx.shadowColor = r.color;
-        ctx.shadowBlur = 12;
+        ctx.lineWidth = r.lineWidth * (0.4 + a * 0.8);
         ctx.beginPath();
         ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
         ctx.stroke();
@@ -826,11 +1086,18 @@
 
     drawParticles(ctx, particles) {
       ctx.save();
-      for (const p of particles) {
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
         const a = Math.max(0, p.life / p.maxLife);
         ctx.globalAlpha = a;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+        if (i % 3 === 0) {
+          drawFourPointStar(ctx, p.x, p.y, p.size * 1.45, p.color);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -843,9 +1110,10 @@
         const a = Math.max(0, tx.life / tx.maxLife);
         ctx.globalAlpha = a;
         ctx.font = `900 ${tx.size}px "Segoe UI", sans-serif`;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-        ctx.fillText(tx.text, tx.x + 1, tx.y + 1);
-        ctx.fillStyle = tx.color;
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText(tx.text, tx.x, tx.y);
+        ctx.fillStyle = tx.color === '#ffffff' ? '#1d3152' : tx.color;
         ctx.fillText(tx.text, tx.x, tx.y);
       }
       ctx.restore();
